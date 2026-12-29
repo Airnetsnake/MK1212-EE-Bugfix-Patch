@@ -32,11 +32,23 @@ Two clean, zero-overlap `.pack` mods built from a single verified pipeline so yo
 
 ---
 
+## Pack 3 (Optional UI Mini-Mod): `!mk1212_visible_unit_caps_ui.pack`
+
+- **Restores native ATTILA recruitment warnings** (`mechanics_population_ui.lua`): fixes MK1212's `splitstr[1]` bug that wiped out native cap-reached / tech-lock / building-lock lines on recruitable unit hover tooltips.
+- **Adds Warhammer-3-style live faction unit cap counters** (`Лимит отряда во фракции: X / Y` or `X (+Q в очереди) / Y`, colour-coded green/yellow/red) computed live across all `415` capped units from base caps (accounting for Earl's `-100` AI trick), owned buildings, researched technologies, region wonders/habitats (Constantinople, Frankfurt, elephant/camel habitats, Jerusalem), faction traits (France bannerets, Crusader/Teutonic unlimited orders), active armies, and recruitment queues — without touching any building tooltips.
+
+---
+
 ## Installation & Load Order
 
-1. Copy both `dist/!rbo_balance_bugfix_patch.pack` and `dist/!mk1212_base_bugfix_patch.pack` into `Total War Attila/data/`.
-2. Enable both in your ATTILA EE mod list **above** `earl_ai_enhancement.pack`, `realistic_battle_overhaul_ultimate_1212_integrated.pack`, `2x-fast-research_1212AD.pack`, and `1-1212scripts.pack` (and below `@@@@@@rbo_x64_ee.pack` and `!crowns_gods_cogs_rus.pack`):
+1. Copy the desired `.pack` files from `dist/` into `Total War Attila/data/`.
+2. Place `!mk1212_visible_unit_caps_ui.pack` **above** `mk1212_rus_earl_submod.pack` (right below `@@@@@@rbo_x64_ee.pack`).
+3. Place `!rbo_balance_bugfix_patch.pack` and `!mk1212_base_bugfix_patch.pack` **above** `earl_ai_enhancement.pack`, `realistic_battle_overhaul_ultimate_1212_integrated.pack`, `2x-fast-research_1212AD.pack`, and `1-1212scripts.pack`:
    ```
+   mod "@@@@@@rbo_x64_ee.pack";
+   mod "!mk1212_visible_unit_caps_ui.pack";
+   mod "mk1212_rus_earl_submod.pack";
+   ...
    mod "!rbo_balance_bugfix_patch.pack";
    mod "!mk1212_base_bugfix_patch.pack";
    ```
@@ -45,5 +57,7 @@ Two clean, zero-overlap `.pack` mods built from a single verified pipeline so yo
 
 ```bash
 python build_mk1212_bugfix_patch.py
+python build_visible_caps_ui.py
 python test_bugfix_patch.py
+python test_visible_caps_ui.py
 ```
