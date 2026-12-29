@@ -39,14 +39,27 @@ Two clean, zero-overlap `.pack` mods built from a single verified pipeline so yo
 
 ---
 
+## Pack 4 (Optional Quality-Over-Spam Balance Mod): `!mk1212_rbo_quality_balance.pack`
+
+- **Human-only elite upkeep scaling (`campaign_difficulty_handicap_effects`, `human = 1`, zero AI penalty)**:
+  - Nobles (`+20%`), Imperial & Royal Guard (`+30%`), Military Orders (`+20%`), Elephants (`+15%`), Bannerets (`+10%`), Artillery (`+10%`) — proportional to Earl RBO base upkeep ratios.
+- **Human-only foreign campaign upkeep (`+20%` land upkeep on foreign territory)**.
+- **Elephant habitat rebalance (`earl_elephant_habitat`)**: cap `+20 → +5` (auto-synced with `!mk1212_visible_unit_caps_ui.pack`), recruitment cost `-80% → -60%`, upkeep `-40% → -15%`.
+- **Human-only mid/late-game Imperium tax brake (`4..7`: `-5% / -10% / -15% / -20%`)** — offsets `Cogs & Caravans` gold inflow without touching AI.
+- **Population class rebalance (human-only)**: `manpower_pct` tuned to `nobles 0.20 / burghers 0.20 / peasants 0.30 / tribesmen 0.35` (live on existing saves), plus 75+ over-urbanized non-European regions rebalanced (`Burgher/Peasant` `2.4×–3.6× → ~1.1×`, Europe untouched, total population conserved).
+- **100% Russian localization** (including fixing Earl's elephant `.loc` typo & missing `%`).
+
+---
+
 ## Installation & Load Order
 
 1. Copy the desired `.pack` files from `dist/` into `Total War Attila/data/`.
-2. Place `!mk1212_visible_unit_caps_ui.pack` **above** `mk1212_rus_earl_submod.pack` (right below `@@@@@@rbo_x64_ee.pack`).
+2. Place `!mk1212_visible_unit_caps_ui.pack` and `!mk1212_rbo_quality_balance.pack` **above** `mk1212_rus_earl_submod.pack` (right below `@@@@@@rbo_x64_ee.pack`).
 3. Place `!rbo_balance_bugfix_patch.pack` and `!mk1212_base_bugfix_patch.pack` **above** `earl_ai_enhancement.pack`, `realistic_battle_overhaul_ultimate_1212_integrated.pack`, `2x-fast-research_1212AD.pack`, and `1-1212scripts.pack`:
    ```
    mod "@@@@@@rbo_x64_ee.pack";
    mod "!mk1212_visible_unit_caps_ui.pack";
+   mod "!mk1212_rbo_quality_balance.pack";
    mod "mk1212_rus_earl_submod.pack";
    ...
    mod "!rbo_balance_bugfix_patch.pack";
@@ -58,6 +71,8 @@ Two clean, zero-overlap `.pack` mods built from a single verified pipeline so yo
 ```bash
 python build_mk1212_bugfix_patch.py
 python build_visible_caps_ui.py
+python build_quality_balance.py
 python test_bugfix_patch.py
 python test_visible_caps_ui.py
+python test_quality_balance.py
 ```
