@@ -54,10 +54,12 @@ PACK_FAST_RESEARCH = next(
 )
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT_PACK = os.path.join(HERE, "dist", "!mk1212_ee_bugfix_patch.pack")
+OUT_PACK_MK1212 = os.path.join(HERE, "dist", "!mk1212_base_bugfix_patch.pack")
+OUT_PACK_RBO = os.path.join(HERE, "dist", "!rbo_balance_bugfix_patch.pack")
 
-# 50 '@' prefix ensures our small fragment overrides beat Earl (10 '@') and Garrison (44 '@')
-FRAG_PREF = "@" * 50 + "mk1212_fix_"
+# 50 '@' prefix ensures small fragment overrides beat Earl (10/39 '@'), Garrison (44 '@'), and Navy (45 '@')
+FRAG_PREF_MK = "@" * 50 + "mk1212_fix_"
+FRAG_PREF_RBO = "@" * 50 + "rbo_fix_"
 
 
 def _read_u16_str(raw, pos):
@@ -783,64 +785,73 @@ def main():
     earl = read_pfh4(PACK_EARL)
     res_p = read_pfh4(PACK_FAST_RESEARCH) if PACK_FAST_RESEARCH else None
 
-    entries = {}
+    mk_entries = {}
+    rbo_entries = {}
 
+    # === PACK 2: RBO & Submods Balance/Fix Pack (!rbo_balance_bugfix_patch.pack) ===
     ele_bin, n_ele, n_lad, n_miss = build_fix_elephants_and_missed_units(earl, comp)
-    entries[f"db\\main_units_tables\\{FRAG_PREF}main_units"] = ele_bin
-    print(f"[Fix 1] main_units: {n_ele} elephants + {n_lad} tier-ladder fixes + {n_miss} missed/garrison units (total {n_ele + n_lad + n_miss})")
+    rbo_entries[f"db\\main_units_tables\\{FRAG_PREF_RBO}main_units"] = ele_bin
+    print(f"[RBO Fix 1] main_units: {n_ele} elephants + {n_lad} tier-ladder fixes + {n_miss} missed/garrison units (total {n_ele + n_lad + n_miss})")
 
     lu_bin, n_lu = build_fix_elephants_land_units(earl)
-    entries[f"db\\land_units_tables\\{FRAG_PREF}land_units"] = lu_bin
-    print(f"[Fix 1a] Forgotten Indian Elephants land_units aligned to RBO baseline: {n_lu} units")
+    rbo_entries[f"db\\land_units_tables\\{FRAG_PREF_RBO}land_units"] = lu_bin
+    print(f"[RBO Fix 1a] Forgotten Indian Elephants land_units aligned to RBO baseline: {n_lu} units")
 
     us_bin, n_us = build_fix_unit_sets(earl)
-    entries[f"db\\unit_set_to_unit_junctions_tables\\{FRAG_PREF}unit_sets"] = us_bin
-    print(f"[Fix 1b] Missed elephant/camel unit_set links restored: {n_us} rows")
-
-    bej_bin, n_bej = build_fix_construction_discounts(comp)
-    entries["db\\building_effects_junction_tables\\building_effects_junction"] = bej_bin
-    print(f"[Fix 2] Construction discounts (#1/#36) scope fixed: {n_bej} rows")
-
-    bl_bin, n_bl = build_fix_barracks_limit(comp)
-    entries[f"db\\building_levels_tables\\{FRAG_PREF}building_levels"] = bl_bin
-    print(f"[Fix 5] Ghurid/Arab/African barracks (#15/#35) limited to 1: {n_bl} rows")
-
-    zaf_bin, n_zaf = build_fix_zaffones(comp)
-    entries[f"db\\unit_variants_tables\\{FRAG_PREF}unit_variants"] = zaf_bin
-    print(f"[Fix 6] Foot Zaffones (#16) portraits fixed: {n_zaf} rows")
-
-    speb_bin, n_provs, n_speb = build_fix_seasonal_effects(data, comp)
-    entries[f"db\\season_province_effect_bundles_tables\\{FRAG_PREF}speb"] = speb_bin
-    print(f"[Fix 7] Seasonal effects (#17) mapped to {n_provs} MK1212 provinces: {n_speb} rows")
-
-    urtj_bin, n_remap, n_rem = build_fix_unit_tech_requirements(comp)
-    entries["db\\unit_required_technology_junctions_tables\\unit_required_technology_junctions"] = urtj_bin
-    print(f"[Fix 9] Unit tech requirements fixed: {n_remap} remapped (Ghurids T2, Lithuania T3) + {n_rem} removed (Scandinavia T1)")
+    rbo_entries[f"db\\unit_set_to_unit_junctions_tables\\{FRAG_PREF_RBO}unit_sets"] = us_bin
+    print(f"[RBO Fix 1b] Missed elephant/camel unit_set links restored: {n_us} rows")
 
     if res_p is not None:
         res_bin, n_res = build_fix_fast_research_2x(res_p)
-        entries["db\\effect_bundles_to_effects_junctions_tables\\cheat_effect_bundles_to_effects_junctions"] = res_bin
-        print(f"[Fix 12] Fast research tuned +175% (2.75x) -> +100% (true 2.0x): {n_res} factions")
+        rbo_entries["db\\effect_bundles_to_effects_junctions_tables\\cheat_effect_bundles_to_effects_junctions"] = res_bin
+        print(f"[RBO Fix 12] Fast research tuned +175% (2.75x) -> +100% (true 2.0x): {n_res} factions")
+
+    # === PACK 1: Pure MK 1212 AD Base Bugfix Pack (!mk1212_base_bugfix_patch.pack) ===
+    bej_bin, n_bej = build_fix_construction_discounts(comp)
+    mk_entries["db\\building_effects_junction_tables\\building_effects_junction"] = bej_bin
+    print(f"[MK1212 Fix 2] Construction discounts (#1/#36) scope fixed: {n_bej} rows")
+
+    bl_bin, n_bl = build_fix_barracks_limit(comp)
+    mk_entries[f"db\\building_levels_tables\\{FRAG_PREF_MK}building_levels"] = bl_bin
+    print(f"[MK1212 Fix 5] Ghurid/Arab/African barracks (#15/#35) limited to 1: {n_bl} rows")
+
+    zaf_bin, n_zaf = build_fix_zaffones(comp)
+    mk_entries[f"db\\unit_variants_tables\\{FRAG_PREF_MK}unit_variants"] = zaf_bin
+    print(f"[MK1212 Fix 6] Foot Zaffones (#16) portraits fixed: {n_zaf} rows")
+
+    speb_bin, n_provs, n_speb = build_fix_seasonal_effects(data, comp)
+    mk_entries[f"db\\season_province_effect_bundles_tables\\{FRAG_PREF_MK}speb"] = speb_bin
+    print(f"[MK1212 Fix 7] Seasonal effects (#17) mapped to {n_provs} MK1212 provinces: {n_speb} rows")
+
+    urtj_bin, n_remap, n_rem = build_fix_unit_tech_requirements(comp)
+    mk_entries["db\\unit_required_technology_junctions_tables\\unit_required_technology_junctions"] = urtj_bin
+    print(f"[MK1212 Fix 9] Unit tech requirements fixed: {n_remap} remapped (Ghurids T2, Lithuania T3) + {n_rem} removed (Scandinavia T1)")
 
     eff_bin, tej_bin, eb_bin, ebj_bin = build_fix_effects_and_bundles(data, comp, scr)
-    entries[f"db\\effects_tables\\{FRAG_PREF}effects"] = eff_bin
-    entries[f"db\\technology_effects_junction_tables\\{FRAG_PREF}tej"] = tej_bin
-    entries[f"db\\effect_bundles_tables\\{FRAG_PREF}eb"] = eb_bin
-    entries[f"db\\effect_bundles_to_effects_junctions_tables\\{FRAG_PREF}ebtej"] = ebj_bin
-    print("[Fix 4/8/11] HRE Reform V +1 PO (#5), Gun Foundry tooltip (#18), Leaderless integrity bundle (#34) built")
+    mk_entries[f"db\\effects_tables\\{FRAG_PREF_MK}effects"] = eff_bin
+    mk_entries[f"db\\technology_effects_junction_tables\\{FRAG_PREF_MK}tej"] = tej_bin
+    mk_entries[f"db\\effect_bundles_tables\\{FRAG_PREF_MK}eb"] = eb_bin
+    mk_entries[f"db\\effect_bundles_to_effects_junctions_tables\\{FRAG_PREF_MK}ebtej"] = ebj_bin
+    print("[MK1212 Fix 4/8/11] HRE Reform V +1 PO (#5), Gun Foundry tooltip (#18), Leaderless integrity bundle (#34) built")
 
-    entries["campaigns\\main_attila\\timurids\\timurid_invasion.lua"] = build_fix_timurids(scr)
-    print("[Fix 10] Timurid invasion (#21) timurid_war trigger & ATTILA null-owner guards restored")
+    mk_entries["campaigns\\main_attila\\timurids\\timurid_invasion.lua"] = build_fix_timurids(scr)
+    print("[MK1212 Fix 10] Timurid invasion (#21) timurid_war trigger & ATTILA null-owner guards restored")
 
-    entries["campaigns\\main_attila\\pretender_crash_stopgap.lua"] = build_fix_pretender_and_leaderless(scr)
-    print("[Fix 11] Leaderless army CTD protection (#34, ATTILA-native + CQI cache) + pretender L82 fix built")
+    mk_entries["campaigns\\main_attila\\pretender_crash_stopgap.lua"] = build_fix_pretender_and_leaderless(scr)
+    print("[MK1212 Fix 11] Leaderless army CTD protection (#34, ATTILA-native + CQI cache) + pretender L82 fix built")
 
     loc_bin, n_loc = build_patch_loc()
-    entries["text\\db\\mk1212_ee_bugfix_patch.loc"] = loc_bin
-    print(f"[Fix 3/8/11] Russian .loc built: {n_loc} keys")
+    mk_entries["text\\db\\mk1212_ee_bugfix_patch.loc"] = loc_bin
+    print(f"[MK1212 Fix 3/8/11] Russian .loc built: {n_loc} keys")
 
-    write_pfh4(OUT_PACK, entries)
-    print(f"Wrote {OUT_PACK}: {len(entries)} entries, {os.path.getsize(OUT_PACK):,} bytes")
+    # Verify strict zero-overlap separation between the 2 packs!
+    overlap = set(mk_entries) & set(rbo_entries)
+    assert not overlap, f"Unexpected file overlap between MK1212 and RBO packs: {overlap}"
+
+    write_pfh4(OUT_PACK_MK1212, mk_entries)
+    write_pfh4(OUT_PACK_RBO, rbo_entries)
+    print(f"Wrote {OUT_PACK_MK1212}: {len(mk_entries)} entries, {os.path.getsize(OUT_PACK_MK1212):,} bytes")
+    print(f"Wrote {OUT_PACK_RBO}: {len(rbo_entries)} entries, {os.path.getsize(OUT_PACK_RBO):,} bytes")
 
 
 if __name__ == "__main__":

@@ -16,9 +16,11 @@ from build_trilogy_ru import read_pfh4
 from build_overlay_pack import parse_loc_dict
 from rbo_overlay_extras import scan_db_table
 from build_mk1212_bugfix_patch import (
-    OUT_PACK,
+    OUT_PACK_MK1212,
+    OUT_PACK_RBO,
     PACK_DATA,
-    FRAG_PREF,
+    FRAG_PREF_MK,
+    FRAG_PREF_RBO,
     ELEPHANT_FIXES,
     EARL_LADDER_FIXES,
     MISSED_COMP_UNITS_FIXES,
@@ -34,15 +36,19 @@ from build_mk1212_bugfix_patch import (
 class MK1212BugfixPatchTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        assert os.path.isfile(OUT_PACK), f"Missing built pack: {OUT_PACK}"
-        cls.pack = read_pfh4(OUT_PACK)
+        assert os.path.isfile(OUT_PACK_MK1212), f"Missing MK1212 pack: {OUT_PACK_MK1212}"
+        assert os.path.isfile(OUT_PACK_RBO), f"Missing RBO pack: {OUT_PACK_RBO}"
+        cls.mk_pack = read_pfh4(OUT_PACK_MK1212)
+        cls.rbo_pack = read_pfh4(OUT_PACK_RBO)
         cls.data = read_pfh4(PACK_DATA)
 
-    def test_01_expected_entries_count(self):
-        self.assertEqual(len(self.pack), 16)
+    def test_01_expected_entries_and_zero_overlap(self):
+        self.assertEqual(len(self.mk_pack), 12)
+        self.assertEqual(len(self.rbo_pack), 4)
+        self.assertEqual(set(self.mk_pack) & set(self.rbo_pack), set())
 
     def test_02_elephants_ladder_and_missed_units(self):
-        raw = self.pack[f"db\\main_units_tables\\{FRAG_PREF}main_units"]
+        raw = self.rbo_pack[f"db\\main_units_tables\\{FRAG_PREF_RBO}main_units"]
         rows = list(scan_db_table(raw, "main_units"))
         expected_n = len(ELEPHANT_FIXES) + len(EARL_LADDER_FIXES) + len(MISSED_COMP_UNITS_FIXES)
         self.assertEqual(len(rows), expected_n)
@@ -67,7 +73,7 @@ class MK1212BugfixPatchTest(unittest.TestCase):
         self.assertEqual(got["mk_ayy_t3_bedouin_lancers_garrison"][2], 60)
 
     def test_02a_elephants_land_units_aligned(self):
-        raw = self.pack[f"db\\land_units_tables\\{FRAG_PREF}land_units"]
+        raw = self.rbo_pack[f"db\\land_units_tables\\{FRAG_PREF_RBO}land_units"]
         rows = list(scan_db_table(raw, "land_units"))
         self.assertEqual(len(rows), 2)
         by_k = {c[11]: c for c, _ in rows}
@@ -79,7 +85,7 @@ class MK1212BugfixPatchTest(unittest.TestCase):
             self.assertEqual((c[2], c[5], c[14], c[15], c[21], c[22], c[50]), (exp_arm, exp_chg, 36, 33, 30, exp_tusk, 3.0))
 
     def test_02b_missing_elephant_and_camel_unit_sets(self):
-        raw = self.pack[f"db\\unit_set_to_unit_junctions_tables\\{FRAG_PREF}unit_sets"]
+        raw = self.rbo_pack[f"db\\unit_set_to_unit_junctions_tables\\{FRAG_PREF_RBO}unit_sets"]
         ver, cnt, pos = _parse_db_header(raw)
         self.assertEqual((ver, cnt), (0, len(MISSING_UNIT_SET_LINKS)))
         got = []
@@ -97,7 +103,7 @@ class MK1212BugfixPatchTest(unittest.TestCase):
         self.assertEqual(got, MISSING_UNIT_SET_LINKS)
 
     def test_03_construction_discounts_scope(self):
-        raw = self.pack["db\\building_effects_junction_tables\\building_effects_junction"]
+        raw = self.mk_pack["db\\building_effects_junction_tables\\building_effects_junction"]
         ver, cnt, pos = _parse_db_header(raw)
         self.assertEqual(ver, 3)
         old_scope_left = 0
@@ -117,7 +123,7 @@ class MK1212BugfixPatchTest(unittest.TestCase):
         self.assertGreaterEqual(region_scope, 74)
 
     def test_04_barracks_limit_9_rows(self):
-        raw = self.pack[f"db\\building_levels_tables\\{FRAG_PREF}building_levels"]
+        raw = self.mk_pack[f"db\\building_levels_tables\\{FRAG_PREF_MK}building_levels"]
         ver, cnt, pos = _parse_db_header(raw)
         self.assertEqual(ver, 11)
         self.assertEqual(cnt, 9)
@@ -136,7 +142,7 @@ class MK1212BugfixPatchTest(unittest.TestCase):
         self.assertEqual(seen, BARRACKS_TO_LIMIT)
 
     def test_05_zaffones_portraits(self):
-        raw = self.pack[f"db\\unit_variants_tables\\{FRAG_PREF}unit_variants"]
+        raw = self.mk_pack[f"db\\unit_variants_tables\\{FRAG_PREF_MK}unit_variants"]
         ver, cnt, pos = _parse_db_header(raw)
         self.assertEqual(ver, 4)
         self.assertEqual(cnt, 2)
@@ -153,7 +159,7 @@ class MK1212BugfixPatchTest(unittest.TestCase):
         self.assertEqual(got, ZAFFONES_FIX)
 
     def test_06_seasonal_effects_186_provinces(self):
-        raw = self.pack[f"db\\season_province_effect_bundles_tables\\{FRAG_PREF}speb"]
+        raw = self.mk_pack[f"db\\season_province_effect_bundles_tables\\{FRAG_PREF_MK}speb"]
         ver, cnt, pos = _parse_db_header(raw)
         self.assertEqual(ver, 1)
         self.assertEqual(cnt, 186 * 12)
@@ -176,7 +182,7 @@ class MK1212BugfixPatchTest(unittest.TestCase):
         self.assertTrue(all(v == 12 for v in provs.values()))
 
     def test_07_unit_tech_requirements(self):
-        raw = self.pack["db\\unit_required_technology_junctions_tables\\unit_required_technology_junctions"]
+        raw = self.mk_pack["db\\unit_required_technology_junctions_tables\\unit_required_technology_junctions"]
         ver, cnt, pos = _parse_db_header(raw)
         self.assertEqual(ver, 0)
         by_u = {}
@@ -192,7 +198,7 @@ class MK1212BugfixPatchTest(unittest.TestCase):
             self.assertNotIn("mk_west_military_lance_units", by_u.get(u, []))
 
     def test_07b_fast_research_tuned_to_2x(self):
-        raw = self.pack["db\\effect_bundles_to_effects_junctions_tables\\cheat_effect_bundles_to_effects_junctions"]
+        raw = self.rbo_pack["db\\effect_bundles_to_effects_junctions_tables\\cheat_effect_bundles_to_effects_junctions"]
         ver, cnt, pos = _parse_db_header(raw)
         self.assertEqual((ver, cnt), (2, 62))
         for _ in range(cnt):
@@ -207,7 +213,7 @@ class MK1212BugfixPatchTest(unittest.TestCase):
 
     def test_08_effects_tej_bundles_and_valid_icons(self):
         # effects_tables
-        raw_e = self.pack[f"db\\effects_tables\\{FRAG_PREF}effects"]
+        raw_e = self.mk_pack[f"db\\effects_tables\\{FRAG_PREF_MK}effects"]
         ver, cnt, pos = _parse_db_header(raw_e)
         self.assertEqual((ver, cnt), (1, 1))
         ek, pos = _read_u16_str(raw_e, pos)
@@ -221,7 +227,7 @@ class MK1212BugfixPatchTest(unittest.TestCase):
         self.assertIn(f"ui\\campaign ui\\effect_bundles\\{ic1}", self.data)
 
         # technology_effects_junction
-        raw_t = self.pack[f"db\\technology_effects_junction_tables\\{FRAG_PREF}tej"]
+        raw_t = self.mk_pack[f"db\\technology_effects_junction_tables\\{FRAG_PREF_MK}tej"]
         ver, cnt, pos = _parse_db_header(raw_t)
         self.assertEqual((ver, cnt), (0, 5))
         for _ in range(cnt):
@@ -235,7 +241,7 @@ class MK1212BugfixPatchTest(unittest.TestCase):
         self.assertEqual(pos, len(raw_t))
 
         # effect_bundles
-        raw_b = self.pack[f"db\\effect_bundles_tables\\{FRAG_PREF}eb"]
+        raw_b = self.mk_pack[f"db\\effect_bundles_tables\\{FRAG_PREF_MK}eb"]
         ver, cnt, pos = _parse_db_header(raw_b)
         self.assertEqual((ver, cnt), (1, 1))
         bk, pos = _read_u16_str(raw_b, pos)
@@ -248,7 +254,7 @@ class MK1212BugfixPatchTest(unittest.TestCase):
         self.assertIn(f"ui\\campaign ui\\effect_bundles\\{bic}", self.data)
 
         # effect_bundles_to_effects_junctions
-        raw_j = self.pack[f"db\\effect_bundles_to_effects_junctions_tables\\{FRAG_PREF}ebtej"]
+        raw_j = self.mk_pack[f"db\\effect_bundles_to_effects_junctions_tables\\{FRAG_PREF_MK}ebtej"]
         ver, cnt, pos = _parse_db_header(raw_j)
         self.assertEqual((ver, cnt), (2, 3))
         seen = []
@@ -263,8 +269,8 @@ class MK1212BugfixPatchTest(unittest.TestCase):
         self.assertIn(("mk_effect_bundle_reform_5", "att_effect_public_order_events", "faction_to_province_own", 1.0, "start_turn_completed"), seen)
 
     def test_09_lua_attila_api_safety_no_warhammer_apis(self):
-        tim = self.pack["campaigns\\main_attila\\timurids\\timurid_invasion.lua"].decode("utf-8")
-        pre = self.pack["campaigns\\main_attila\\pretender_crash_stopgap.lua"].decode("utf-8")
+        tim = self.mk_pack["campaigns\\main_attila\\timurids\\timurid_invasion.lua"].decode("utf-8")
+        pre = self.mk_pack["campaigns\\main_attila\\pretender_crash_stopgap.lua"].decode("utf-8")
         for name, code in (("timurid_invasion.lua", tim), ("pretender_crash_stopgap.lua", pre)):
             self.assertNotIn(":is_dead(", code, f"Warhammer-only is_dead() found in {name}")
             self.assertNotIn(":is_abandoned(", code, f"Warhammer-only is_abandoned() found in {name}")
@@ -280,7 +286,7 @@ class MK1212BugfixPatchTest(unittest.TestCase):
         self.assertIn("not force:is_null_interface()", pre)
 
     def test_10_russian_loc_keys(self):
-        loc = parse_loc_dict(self.pack["text\\db\\mk1212_ee_bugfix_patch.loc"])
+        loc = parse_loc_dict(self.mk_pack["text\\db\\mk1212_ee_bugfix_patch.loc"])
         self.assertEqual(len(loc), 6)
         for k in (
             "message_event_text_text_mk_event_persian_empire_formed_title",
