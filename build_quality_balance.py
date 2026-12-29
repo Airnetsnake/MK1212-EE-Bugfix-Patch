@@ -256,76 +256,110 @@ def build_db_tables(data_pack, comp_pack, scr_pack, earl_pack):
     return effects_bin, ebvus_bin, handicap_bin, eb_bin, ebj_bin, len(hd_rows)
 
 
-def build_population_lua(scr_pack):
-    src = scr_pack["campaigns\\main_attila\\mechanics\\population\\mechanics_population.lua"].decode("utf-8").replace("\r\n", "\n")
-
-    old_mp = """POPULATION_MANPOWER_PERCENTAGE_BY_CLASS = {
-  default = 0.25,  -- existing balance
-  tribesmen  = 0.40   -- boosted access for tribesmen
-}"""
-    assert old_mp in src, "Expected POPULATION_MANPOWER_PERCENTAGE_BY_CLASS block in mechanics_population.lua"
+def build_population_economy_lua(scr_pack):
+    """Hook manpower class shares, elephant cap override, and human-only Imperium tax into
+    mechanics_population_economy.lua (ONLY in 1-1212scripts.pack -> zero conflict with
+    @@@@@@rbo_x64_ee.pack's mechanics_population.lua!)."""
+    src = scr_pack["campaigns\\main_attila\\mechanics\\population\\mechanics_population_economy.lua"].decode("utf-8").replace("\r\n", "\n")
 
     mp = BALANCE_CONFIG["manpower_pct"]
     ele_cap = int(round(BALANCE_CONFIG["elephant_habitat_cap"]))
-    new_mp = f"""POPULATION_MANPOWER_PERCENTAGE_BY_CLASS = {{
-  default   = {mp['default']:.2f},
-  nobles    = {mp['nobles']:.2f},
-  burghers  = {mp['burghers']:.2f},
-  peasants  = {mp['peasants']:.2f},
-  tribesmen = {mp['tribesmen']:.2f}
-}}
-
--- Sync updated elephant habitat cap with !mk1212_visible_unit_caps_ui.pack
+    helper = f"""-- ======================================================================================
+-- RBO Quality Balance Hooks (human-only Imperium tax, manpower pool shares, cap UI sync)
+-- Placed in mechanics_population_economy.lua so @@@@@@rbo_x64_ee.pack's mechanics_population.lua
+-- stays 100% intact with zero VFS shadowing!
+-- ======================================================================================
 RBO_CAP_REGION_OVERRIDE = RBO_CAP_REGION_OVERRIDE or {{}};
 RBO_CAP_REGION_OVERRIDE["att_reg_makran_phra"] = {{["earl_unit_set_elephant"] = {ele_cap}}};
 RBO_CAP_REGION_OVERRIDE["att_reg_makran_pura"] = {{["earl_unit_set_elephant"] = {ele_cap}}};
 RBO_CAP_REGION_OVERRIDE["att_reg_aethiopia_aksum"] = {{["earl_unit_set_elephant"] = {ele_cap}}};
 
-local RBO_BAL_IMPERIUM_TAX_BUNDLES = {{
-  [4] = "mk_rbo_bal_imperium_tax_4",
-  [5] = "mk_rbo_bal_imperium_tax_5",
-  [6] = "mk_rbo_bal_imperium_tax_6",
-  [7] = "mk_rbo_bal_imperium_tax_7",
+local RBO_BAL_MANPOWER_PCT = {{
+\tdefault   = {mp['default']:.2f},
+\tnobles    = {mp['nobles']:.2f},
+\tburghers  = {mp['burghers']:.2f},
+\tpeasants  = {mp['peasants']:.2f},
+\ttribesmen = {mp['tribesmen']:.2f},
 }};
 
+local RBO_BAL_CLASS_KEYS = {{ "nobles", "burghers", "peasants", "tribesmen", "slaves" }};
+
+local RBO_BAL_IMPERIUM_TAX_BUNDLES = {{
+\t[4] = "mk_rbo_bal_imperium_tax_4",
+\t[5] = "mk_rbo_bal_imperium_tax_5",
+\t[6] = "mk_rbo_bal_imperium_tax_6",
+\t[7] = "mk_rbo_bal_imperium_tax_7",
+}};
+
+local function RBO_Bal_Apply_Manpower_Shares(is_new)
+\tPOPULATION_MANPOWER_PERCENTAGE_BY_CLASS = {{
+\t\tdefault   = RBO_BAL_MANPOWER_PCT.default,
+\t\tnobles    = RBO_BAL_MANPOWER_PCT.nobles,
+\t\tburghers  = RBO_BAL_MANPOWER_PCT.burghers,
+\t\tpeasants  = RBO_BAL_MANPOWER_PCT.peasants,
+\t\ttribesmen = RBO_BAL_MANPOWER_PCT.tribesmen,
+\t}};
+\tif is_new and POPULATION_REGIONS_POPULATIONS and POPULATION_REGIONS_MANPOWER then
+\t\tfor rname, pops in pairs(POPULATION_REGIONS_POPULATIONS) do
+\t\t\tlocal mp_tbl = POPULATION_REGIONS_MANPOWER[rname];
+\t\t\tif mp_tbl then
+\t\t\t\tfor j = 1, 5 do
+\t\t\t\t\tlocal pct = RBO_BAL_MANPOWER_PCT[RBO_BAL_CLASS_KEYS[j]] or RBO_BAL_MANPOWER_PCT.default;
+\t\t\t\t\tmp_tbl[j] = math.floor((pops[j] or 0) * pct);
+\t\t\t\tend
+\t\t\tend
+\t\tend
+\tend
+end
+
 local function RBO_Bal_Sync_Human_Imperium_Tax(faction)
-  pcall(function()
-    if not faction or faction:is_null_interface() or not faction:is_human() then
-      return;
-    end
-    local fname = faction:name();
-    local raw_imp = faction:imperium_level();
-    local ui_imp = math.min(7, (raw_imp or 0) + 1);
-    for lvl, bkey in pairs(RBO_BAL_IMPERIUM_TAX_BUNDLES) do
-      cm:remove_effect_bundle(bkey, fname);
-    end
-    local target = RBO_BAL_IMPERIUM_TAX_BUNDLES[ui_imp];
-    if target then
-      cm:apply_effect_bundle(target, fname, 0);
-    end
-  end);
+\tpcall(function()
+\t\tif not faction or faction:is_null_interface() or not faction:is_human() then
+\t\t\treturn;
+\t\tend
+\t\tlocal fname = faction:name();
+\t\tlocal raw_imp = faction:imperium_level();
+\t\tlocal ui_imp = math.min(7, (raw_imp or 0) + 1);
+\t\tfor _, bkey in pairs(RBO_BAL_IMPERIUM_TAX_BUNDLES) do
+\t\t\tcm:remove_effect_bundle(bkey, fname);
+\t\tend
+\t\tlocal target = RBO_BAL_IMPERIUM_TAX_BUNDLES[ui_imp];
+\t\tif target then
+\t\t\tcm:apply_effect_bundle(target, fname, 0);
+\t\tend
+\tend);
+end
+
+"""
+
+    anchor_add = "function Add_Population_Economy_Listeners()"
+    assert anchor_add in src
+    out = src.replace(anchor_add, helper + anchor_add, 1)
+
+    old_add_end = """\t\t\tif current_faction:is_horde() == false and current_faction:region_list():num_items() > 0 then
+\t\t\t\tApply_Region_Economy_Factionwide(current_faction);
+\t\t\tend
+\t\tend
+\tend
 end"""
+    new_add_end = """\t\t\tif current_faction:is_horde() == false and current_faction:region_list():num_items() > 0 then
+\t\t\t\tApply_Region_Economy_Factionwide(current_faction);
+\t\t\tend
+\t\tend
+\tend
 
-    out = src.replace(old_mp, new_mp, 1)
+\tRBO_Bal_Apply_Manpower_Shares(cm:is_new_game());
+\tlocal all_factions = cm:model():world():faction_list();
+\tfor i = 0, all_factions:num_items() - 1 do
+\t\tRBO_Bal_Sync_Human_Imperium_Tax(all_factions:item_at(i));
+\tend
+end"""
+    assert old_add_end in out, "Expected Add_Population_Economy_Listeners end block"
+    out = out.replace(old_add_end, new_add_end, 1)
 
-    old_init_loop = """\tfor i = 0, faction_list:num_items() - 1 do
-\t\tlocal current_faction = faction_list:item_at(i);
-\t\tUpdate_Faction_Total_Population(current_faction);
-\tend"""
-    new_init_loop = """\tfor i = 0, faction_list:num_items() - 1 do
-\t\tlocal current_faction = faction_list:item_at(i);
-\t\tUpdate_Faction_Total_Population(current_faction);
-\t\tRBO_Bal_Sync_Human_Imperium_Tax(current_faction);
-\tend"""
-    assert old_init_loop in out, "Expected Add_Population_Listeners faction loop"
-    out = out.replace(old_init_loop, new_init_loop, 1)
-
-    old_turn = """function FactionTurnStart_Population(context)
-\t--dev.log("\\nFactionTurnStart_Population for faction "..context:faction():name());"""
-    new_turn = """function FactionTurnStart_Population(context)
-\t--dev.log("\\nFactionTurnStart_Population for faction "..context:faction():name());
-\tRBO_Bal_Sync_Human_Imperium_Tax(context:faction());"""
-    assert old_turn in out, "Expected FactionTurnStart_Population header"
+    old_turn = "function FactionTurnStart_Population_Economy(context)\n"
+    new_turn = "function FactionTurnStart_Population_Economy(context)\n\tRBO_Bal_Sync_Human_Imperium_Tax(context:faction());\n"
+    assert old_turn in out, "Expected FactionTurnStart_Population_Economy header"
     out = out.replace(old_turn, new_turn, 1)
 
     return out.encode("utf-8")
@@ -392,7 +426,7 @@ def main():
     earl_ru = read_pfh4(PACK_EARL_RU)
 
     eff_bin, ebvus_bin, hd_bin, eb_bin, ebj_bin, n_hd = build_db_tables(data, comp, scr, earl)
-    pop_lua = build_population_lua(scr)
+    pop_econ_lua = build_population_economy_lua(scr)
     pop_lists_lua, n_regs, samples = build_population_lists_lua(earl_ru)
     loc_bin, n_loc = build_russian_loc()
 
@@ -402,7 +436,7 @@ def main():
         f"db\\campaign_difficulty_handicap_effects_tables\\{FRAG_PREF}handicap": hd_bin,
         f"db\\effect_bundles_tables\\{FRAG_PREF}eb": eb_bin,
         f"db\\effect_bundles_to_effects_junctions_tables\\{FRAG_PREF}ebtej": ebj_bin,
-        "campaigns\\main_attila\\mechanics\\population\\mechanics_population.lua": pop_lua,
+        "campaigns\\main_attila\\mechanics\\population\\mechanics_population_economy.lua": pop_econ_lua,
         "campaigns\\main_attila\\mechanics\\population\\mechanics_population_lists.lua": pop_lists_lua,
         "text\\db\\@@@rbo_quality_balance_ru.loc": loc_bin,
     }

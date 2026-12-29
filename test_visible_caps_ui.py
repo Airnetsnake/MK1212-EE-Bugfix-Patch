@@ -79,9 +79,17 @@ class VisibleUnitCapsUITest(unittest.TestCase):
         # Balanced braces/parens in injected block
         self.assertEqual(self.lua.count("{"), self.lua.count("}"))
         self.assertEqual(self.lua.count("("), self.lua.count(")"))
-        # No forbidden Warhammer-only Lua APIs
+        # No forbidden Warhammer-only Lua APIs!
         self.assertNotIn("is_armed_citizenry", self.lua)
         self.assertNotIn("cm:get_faction(", self.lua)
+        self.assertNotIn("region:settlement():slot_list()", self.lua)
+        self.assertIn("region:slot_list()", self.lua)
+        # Must convert native ATTILA "||" into "\n" so cap & pop lines are NEVER hidden in expanded_text!
+        self.assertIn('raw_tt = string.gsub(raw_tt, "||", "\\n");', self.lua)
+        # LandUnit nil-tooltip guard present (both MouseOn and LClickUp)
+        self.assertEqual(self.lua.count("local raw_lu_tt = UIComponent(context.component):GetTooltipText() or \"\";"), 2)
+        # Clicking an unavailable unit must NOT call SetDisabled(true) outside active check
+        self.assertNotIn("\t\t\tend\n\n\t\t\tUIComponent(context.component):SetDisabled(true);", self.lua)
 
     def test_04_tooltip_strip_idempotence_simulation(self):
         """Mirror RBO_Strip_Custom_Recruit_Tooltip logic in Python and verify 100% idempotence."""
@@ -96,6 +104,7 @@ class VisibleUnitCapsUITest(unittest.TestCase):
         ]
 
         def strip_custom(raw_tt):
+            raw_tt = raw_tt.replace("||", "\n")
             cut = None
             for m in markers:
                 idx = raw_tt.find(m)
@@ -118,7 +127,7 @@ class VisibleUnitCapsUITest(unittest.TestCase):
             return out
 
         native_locked = (
-            "Индийские слоны (Ранние)\n"
+            "Индийские слоны (Ранние)||"
             "[[col:red]]Вы уже наняли максимально возможное число таких отрядов.[[/col]]\n"
             "ЛКМ - нанять этот отряд; ПКМ - узнать больше"
         )
@@ -131,6 +140,7 @@ class VisibleUnitCapsUITest(unittest.TestCase):
 
         self.assertEqual(pass1, pass2)
         self.assertEqual(pass2, pass3)
+        self.assertNotIn("||", pass1)
         self.assertIn("[[col:red]]Вы уже наняли максимально возможное число таких отрядов.[[/col]]", pass1)
         self.assertIn("Лимит отряда во фракции: 10 / 10", pass1)
         self.assertEqual(pass1.count("ЛКМ - нанять"), 1)

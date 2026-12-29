@@ -303,6 +303,9 @@ local function RBO_Strip_Custom_Recruit_Tooltip(raw_tt)
 \tif not raw_tt or raw_tt == "" then
 \t\treturn "";
 \tend
+\t-- CRITICAL: ATTILA's ui/common ui/tooltip splits on "||" into primary vs hidden expanded_text!
+\t-- Convert any native "||" separator into "\n" so lock warnings, unit caps, and population stay visible.
+\traw_tt = string.gsub(raw_tt, "||", "\\n");
 \tlocal cut_pos = nil;
 \tfor i = 1, #RBO_CAP_MARKERS do
 \t\tlocal p = string.find(raw_tt, RBO_CAP_MARKERS[i], 1, true);
@@ -362,7 +365,7 @@ local function RBO_Compute_Unit_Cap_Line_Inner(unit_key, faction)
 \t\t\t\tlocal rname = region:name();
 \t\t\t\tlocal reg_override = RBO_CAP_REGION_OVERRIDE and RBO_CAP_REGION_OVERRIDE[rname];
 \t\t\t\tcap = cap + RBO_Sum_Set_Map(reg_override or RBO_CAP_REGION[rname], sets);
-\t\t\t\tlocal slots = region:settlement():slot_list();
+\t\t\t\tlocal slots = region:slot_list();
 \t\t\t\tfor s = 0, slots:num_items() - 1 do
 \t\t\t\t\tlocal slot = slots:item_at(s);
 \t\t\t\t\tif slot:has_building() then
@@ -430,10 +433,15 @@ local function RBO_Compute_Unit_Cap_Line_Inner(unit_key, faction)
 \tend
 end
 
+local RBO_CAP_ERR_LOGGED = false;
 local function RBO_Format_Unit_Cap_Line(unit_key, faction)
 \tlocal ok, res = pcall(RBO_Compute_Unit_Cap_Line_Inner, unit_key, faction);
 \tif ok then
 \t\treturn res;
+\tend
+\tif not RBO_CAP_ERR_LOGGED and out then
+\t\tRBO_CAP_ERR_LOGGED = true;
+\t\tout("[RBO_CAP_UI ERROR] "..tostring(res));
 \tend
 \treturn nil;
 end
@@ -504,11 +512,40 @@ NEW_RECRUITABLE_BLOCK = """\telseif string.find(context.string, "_recruitable") 
 \t\tend"""
 
 
+OLD_LCLICK_RECRUITABLE = """\t\t\t\ttable.insert(POPULATION_UNITS_IN_RECRUITMENT[tostring(LAST_CHARACTER_SELECTED:cqi())], unit_name);
+\t\t\tend
+
+\t\t\tUIComponent(context.component):SetDisabled(true);
+\t\t\tcm:add_time_trigger("Unit_Cards", 0.0);
+\t\tend"""
+
+NEW_LCLICK_RECRUITABLE = """\t\t\t\ttable.insert(POPULATION_UNITS_IN_RECRUITMENT[tostring(LAST_CHARACTER_SELECTED:cqi())], unit_name);
+\t\t\t\tUIComponent(context.component):SetDisabled(true);
+\t\t\t\tcm:add_time_trigger("Unit_Cards", 0.0);
+\t\t\tend
+\t\tend"""
+
+OLD_LANDUNIT_SPLIT = """\t\tlocal splitstr = SplitString(UIComponent(context.component):GetTooltipText(), "||");
+\t\tlocal oldToolTip = splitstr[1];"""
+
+NEW_LANDUNIT_SPLIT = """\t\tlocal raw_lu_tt = UIComponent(context.component):GetTooltipText() or "";
+\t\tlocal splitstr = SplitString(raw_lu_tt, "||");
+\t\tlocal oldToolTip = splitstr[1];
+\t\tif not oldToolTip then
+\t\t\tlocal nl_split = SplitString(raw_lu_tt, "\\n");
+\t\t\toldToolTip = nl_split[1] or raw_lu_tt;
+\t\tend"""
+
+
 def build_visible_caps_lua(comp, earl, rbo_fix, earl_ru):
     meta = collect_cap_metadata(comp, earl, rbo_fix)
     src = earl_ru[LUA_PATH].decode("utf-8").replace("\r\n", "\n")
     if OLD_RECRUITABLE_BLOCK not in src:
         raise RuntimeError("Target _recruitable block not found in mk1212_rus_earl_submod.pack mechanics_population_ui.lua")
+    if OLD_LCLICK_RECRUITABLE not in src:
+        raise RuntimeError("Target LClickUp _recruitable block not found")
+    if src.count(OLD_LANDUNIT_SPLIT) != 2:
+        raise RuntimeError(f"Expected 2 LandUnit split blocks, found {src.count(OLD_LANDUNIT_SPLIT)}")
 
     helper = build_lua_helper_block(meta)
     anchor = "POPULATION_CURRENT_TOOLTIP_SELECTED = 0;"
@@ -517,6 +554,8 @@ def build_visible_caps_lua(comp, earl, rbo_fix, earl_ru):
 
     patched = src.replace(anchor, anchor + "\n\n" + helper, 1)
     patched = patched.replace(OLD_RECRUITABLE_BLOCK, NEW_RECRUITABLE_BLOCK, 1)
+    patched = patched.replace(OLD_LCLICK_RECRUITABLE, NEW_LCLICK_RECRUITABLE, 1)
+    patched = patched.replace(OLD_LANDUNIT_SPLIT, NEW_LANDUNIT_SPLIT)
     return patched.encode("utf-8"), meta
 
 

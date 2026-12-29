@@ -119,14 +119,17 @@ class QualityBalancePackTest(unittest.TestCase):
         for lvl, expected in BALANCE_CONFIG["imperium_tax_mod_pct"].items():
             self.assertEqual(got[(f"mk_rbo_bal_imperium_tax_{lvl}", "att_effect_economy_tax_mod")], ("faction_to_faction_own", expected))
 
-    def test_04_population_lua_and_cap_sync(self):
-        lua = self.pack["campaigns\\main_attila\\mechanics\\population\\mechanics_population.lua"].decode("utf-8")
+    def test_04_population_economy_lua_and_cap_sync(self):
+        # Must NOT touch mechanics_population.lua (owned by @@@@@@rbo_x64_ee.pack!)
+        self.assertNotIn("campaigns\\main_attila\\mechanics\\population\\mechanics_population.lua", self.pack)
+        lua = self.pack["campaigns\\main_attila\\mechanics\\population\\mechanics_population_economy.lua"].decode("utf-8")
         self.assertIn("nobles    = 0.20,", lua)
         self.assertIn("burghers  = 0.20,", lua)
         self.assertIn("peasants  = 0.30,", lua)
-        self.assertIn("tribesmen = 0.35", lua)
+        self.assertIn("tribesmen = 0.35,", lua)
         self.assertIn('RBO_CAP_REGION_OVERRIDE["att_reg_makran_phra"] = {["earl_unit_set_elephant"] = 5};', lua)
-        self.assertIn("RBO_Bal_Sync_Human_Imperium_Tax(current_faction);", lua)
+        self.assertIn("RBO_Bal_Apply_Manpower_Shares(cm:is_new_game());", lua)
+        self.assertIn("RBO_Bal_Sync_Human_Imperium_Tax(all_factions:item_at(i));", lua)
         self.assertIn("RBO_Bal_Sync_Human_Imperium_Tax(context:faction());", lua)
         self.assertIn("not faction:is_human()", lua)
         self.assertEqual(lua.count("{"), lua.count("}"))
