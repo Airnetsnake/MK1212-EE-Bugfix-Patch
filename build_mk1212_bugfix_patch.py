@@ -119,37 +119,117 @@ def _pack_main_units_row(cols):
     return b"".join(parts)
 
 
-# --- Fix 1: Ghurid, Khwarazmian & Mercenary Indian Elephants + Matchlock Elephants ---
+# --- Fix 1: Elephants (all 9 missed/unscaled) + 8 missed MK1212 units in Earl main_units ---
 ELEPHANT_FIXES = {
     # land_unit -> (recruit_cost, upkeep_cost, num_men)
     "mk_ghu_t1_indian_elephants":        (3464, 1377, 72),
     "mk_ghu_t2_indian_elephants":        (4232, 1505, 72),
     "mk_ghu_t3_indian_elephants":        (4648, 1574, 72),
     "mk_ghu_t3_war_elephants_matchlock": (5048, 1670, 72),
+    "mk_ghu_t3_hathnal_cannon_elephants":(4774, 2832, 18),  # +2000/+2000 matching Earl war_elephants formula
     "mk_khw_t1_indian_elephants":        (3464, 1377, 72),
     "mk_khw_t2_indian_elephants":        (4232, 1505, 72),
     "mk_khw_t3_indian_elephants":        (4648, 1574, 72),
     "mk_merc_ind_t1_indian_elephants":   (3464, 1377, 72),
 }
 
+# 8 recruitable MK1212 units missing from Earl's main_units (stuck at old MK1212 squad sizes!)
+MISSED_COMP_UNITS_FIXES = {
+    # unit -> (recruit_cost, upkeep_cost, num_men)  (None = keep comp cost/upkeep)
+    "mk_khw_t3_tirkash_band":       (1007, 302, 60),  # Matches Earl's mk_ilkhan_t3_tirkash_band (was 80m 1111/333)
+    "mk_jer_t1_crossbowmen":        (None, None, 120),
+    "mk_jer_t1_foot_turcopoles":    (None, None, 90),
+    "mk_jer_t1_knights":            (None, None, 60),
+    "mk_jer_t1_knights_dismounted": (None, None, 150),
+    "mk_jer_t1_militia_spearmen":   (None, None, 210),
+    "mk_jer_t1_spearmen":           (None, None, 180),
+    "mk_jer_t1_turcopole_scouts":   (None, None, 60),
+}
 
-def build_fix_elephants(earl_pack):
+
+def build_fix_elephants_and_missed_units(earl_pack, comp_pack):
     raw = earl_pack["db\\main_units_tables\\@@@@@@@@@@earl_cav_main_units"]
     out_rows = []
-    found = set()
+    found_ele = set()
     for cols, _ in scan_db_table(raw, "main_units"):
-        land_unit = cols[17]
-        if land_unit in ELEPHANT_FIXES:
-            rc, up, men = ELEPHANT_FIXES[land_unit]
+        unit = cols[17]
+        if unit in ELEPHANT_FIXES:
+            rc, up, men = ELEPHANT_FIXES[unit]
             new_cols = list(cols)
             new_cols[6] = men
             new_cols[8] = rc
             new_cols[14] = rc
             new_cols[18] = up
             out_rows.append(_pack_main_units_row(new_cols))
-            found.add(land_unit)
-    assert found == set(ELEPHANT_FIXES.keys()), f"Missing elephant units: {set(ELEPHANT_FIXES) - found}"
-    return _build_db_table("main_units", out_rows, "fix_elephants_main_units"), len(out_rows)
+            found_ele.add(unit)
+    assert found_ele == set(ELEPHANT_FIXES.keys()), f"Missing elephant units: {set(ELEPHANT_FIXES) - found_ele}"
+
+    raw_comp = comp_pack["db\\main_units_tables\\main_units"]
+    found_miss = set()
+    for cols, _ in scan_db_table(raw_comp, "main_units"):
+        unit = cols[17]
+        if unit in MISSED_COMP_UNITS_FIXES:
+            rc, up, men = MISSED_COMP_UNITS_FIXES[unit]
+            new_cols = list(cols)
+            new_cols[6] = men
+            if rc is not None:
+                new_cols[8] = rc
+                new_cols[14] = rc
+            if up is not None:
+                new_cols[18] = up
+            out_rows.append(_pack_main_units_row(new_cols))
+            found_miss.add(unit)
+    assert found_miss == set(MISSED_COMP_UNITS_FIXES.keys()), f"Missing comp units: {set(MISSED_COMP_UNITS_FIXES) - found_miss}"
+    return _build_db_table("main_units", out_rows, "fix_elephants_main_units"), len(found_ele), len(found_miss)
+
+
+# --- Fix 1b: Missed Elephant & Camel memberships in Earl's unit_set_to_unit_junctions ---
+MISSING_UNIT_SET_LINKS = [
+    # 5 Indian elephants missed in earl_unit_set_elephant & earl_unit_set_elephant_cheap
+    ("mk_ghu_t2_indian_elephants",      "earl_unit_set_elephant"),
+    ("mk_ghu_t2_indian_elephants",      "earl_unit_set_elephant_cheap"),
+    ("mk_ghu_t2_indian_elephants",      "missile_units_bows"),
+    ("mk_khw_t1_indian_elephants",      "earl_unit_set_elephant"),
+    ("mk_khw_t1_indian_elephants",      "earl_unit_set_elephant_cheap"),
+    ("mk_khw_t2_indian_elephants",      "earl_unit_set_elephant"),
+    ("mk_khw_t2_indian_elephants",      "earl_unit_set_elephant_cheap"),
+    ("mk_khw_t3_indian_elephants",      "earl_unit_set_elephant"),
+    ("mk_khw_t3_indian_elephants",      "earl_unit_set_elephant_cheap"),
+    ("mk_merc_ind_t1_indian_elephants", "earl_unit_set_elephant"),
+    ("mk_merc_ind_t1_indian_elephants", "earl_unit_set_elephant_cheap"),
+    ("mk_merc_ind_t1_indian_elephants", "missile_units_bows"),
+    # 10 Camel units missed in earl_unit_set_camel (Hafsids armored camels, Ghurid/Khwarazm camelry, AoR Tuareg)
+    ("earl_haf_t1_armored_camel_cavalry", "earl_unit_set_camel"),
+    ("earl_haf_t2_armored_camel_cavalry", "earl_unit_set_camel"),
+    ("earl_haf_t3_armored_camel_cavalry", "earl_unit_set_camel"),
+    ("mk_aor_mag_t1_tuareg_camel_riders", "earl_unit_set_camel"),
+    ("mk_ghu_t1_camelry",                 "earl_unit_set_camel"),
+    ("mk_ghu_t2_camelry",                 "earl_unit_set_camel"),
+    ("mk_ghu_t3_camelry",                 "earl_unit_set_camel"),
+    ("mk_khw_t1_camelry",                 "earl_unit_set_camel"),
+    ("mk_khw_t2_camelry",                 "earl_unit_set_camel"),
+    ("mk_khw_t3_camelry",                 "earl_unit_set_camel"),
+]
+
+
+def build_fix_unit_sets(earl_pack):
+    # Verify unit_set_to_unit_junctions (ver=0) schema against Earl's table first
+    raw = earl_pack["db\\unit_set_to_unit_junctions_tables\\@@@@@@@@@@earl_unit_set_to_unit_junctions"]
+    ver, cnt, pos = _parse_db_header(raw)
+    assert ver == 0
+    for _ in range(cnt):
+        pos += 1  # exclude bool
+        for _ in range(4):
+            _, pos = _read_opt_str(raw, pos)  # caste, category, class, unit
+        _, pos = _read_u16_str(raw, pos)      # unit_set
+    assert pos == len(raw), f"unit_set_to_unit_junctions EOF mismatch: {pos} != {len(raw)}"
+
+    out_rows = []
+    for unit, uset in MISSING_UNIT_SET_LINKS:
+        out_rows.append(
+            b"\x00" + b"\x00\x00\x00" + _pack_opt_str(unit) + _pack_str(uset)
+        )
+    return _emit_db(0, out_rows, "fix_unit_set_to_unit_junctions"), len(out_rows)
 
 
 # --- Fix 2: MK1212 #1 & #36 Stonecutter / Architects / Bricklayers cost discount scope ---
@@ -592,9 +672,13 @@ def main():
 
     entries = {}
 
-    ele_bin, n_ele = build_fix_elephants(earl)
+    ele_bin, n_ele, n_miss = build_fix_elephants_and_missed_units(earl, comp)
     entries[f"db\\main_units_tables\\{FRAG_PREF}main_units"] = ele_bin
-    print(f"[Fix 1] Elephants main_units rescaled: {n_ele} units")
+    print(f"[Fix 1] main_units rescaled: {n_ele} elephants + {n_miss} missed MK1212 units (total {n_ele + n_miss})")
+
+    us_bin, n_us = build_fix_unit_sets(earl)
+    entries[f"db\\unit_set_to_unit_junctions_tables\\{FRAG_PREF}unit_sets"] = us_bin
+    print(f"[Fix 1b] Missed elephant/camel unit_set links restored: {n_us} rows")
 
     bej_bin, n_bej = build_fix_construction_discounts(comp)
     entries["db\\building_effects_junction_tables\\building_effects_junction"] = bej_bin

@@ -20,6 +20,8 @@ from build_mk1212_bugfix_patch import (
     PACK_DATA,
     FRAG_PREF,
     ELEPHANT_FIXES,
+    MISSED_COMP_UNITS_FIXES,
+    MISSING_UNIT_SET_LINKS,
     BARRACKS_TO_LIMIT,
     ZAFFONES_FIX,
     _parse_db_header,
@@ -36,16 +38,40 @@ class MK1212BugfixPatchTest(unittest.TestCase):
         cls.data = read_pfh4(PACK_DATA)
 
     def test_01_expected_entries_count(self):
-        self.assertEqual(len(self.pack), 13)
+        self.assertEqual(len(self.pack), 14)
 
-    def test_02_elephants_rescaled_all_8(self):
+    def test_02_elephants_and_missed_units_all_17(self):
         raw = self.pack[f"db\\main_units_tables\\{FRAG_PREF}main_units"]
         rows = list(scan_db_table(raw, "main_units"))
-        self.assertEqual(len(rows), 8)
+        self.assertEqual(len(rows), len(ELEPHANT_FIXES) + len(MISSED_COMP_UNITS_FIXES))
         got = {cols[17]: (cols[8], cols[18], cols[6]) for cols, _ in rows}
-        self.assertEqual(got, ELEPHANT_FIXES)
-        # Verify matchlock keeps +28% gunpowder premium over bow T3
+        for u, expected in ELEPHANT_FIXES.items():
+            self.assertEqual(got[u], expected, f"Mismatch on elephant {u}")
+        # Verify matchlock keeps +28% premium and hathnal cannon elephant matches war_elephants scale
         self.assertGreater(got["mk_ghu_t3_war_elephants_matchlock"][0], got["mk_ghu_t3_indian_elephants"][0])
+        self.assertEqual(got["mk_ghu_t3_hathnal_cannon_elephants"], (4774, 2832, 18))
+        # Verify all 8 missed MK1212 units have RBO squad sizes & Khwarazm T3 Tirkash Band matches Ilkhanate
+        self.assertEqual(got["mk_khw_t3_tirkash_band"], (1007, 302, 60))
+        for u, (_, _, exp_men) in MISSED_COMP_UNITS_FIXES.items():
+            self.assertEqual(got[u][2], exp_men, f"Wrong squad size on {u}")
+
+    def test_02b_missing_elephant_and_camel_unit_sets(self):
+        raw = self.pack[f"db\\unit_set_to_unit_junctions_tables\\{FRAG_PREF}unit_sets"]
+        ver, cnt, pos = _parse_db_header(raw)
+        self.assertEqual((ver, cnt), (0, len(MISSING_UNIT_SET_LINKS)))
+        got = []
+        for _ in range(cnt):
+            excl = raw[pos]; pos += 1
+            self.assertEqual(excl, 0)
+            c1, pos = _read_opt_str(raw, pos)
+            c2, pos = _read_opt_str(raw, pos)
+            c3, pos = _read_opt_str(raw, pos)
+            unit, pos = _read_opt_str(raw, pos)
+            uset, pos = _read_u16_str(raw, pos)
+            self.assertIsNone(c1); self.assertIsNone(c2); self.assertIsNone(c3)
+            got.append((unit, uset))
+        self.assertEqual(pos, len(raw))
+        self.assertEqual(got, MISSING_UNIT_SET_LINKS)
 
     def test_03_construction_discounts_scope(self):
         raw = self.pack["db\\building_effects_junction_tables\\building_effects_junction"]
