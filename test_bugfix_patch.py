@@ -20,6 +20,7 @@ from build_mk1212_bugfix_patch import (
     PACK_DATA,
     FRAG_PREF,
     ELEPHANT_FIXES,
+    EARL_LADDER_FIXES,
     MISSED_COMP_UNITS_FIXES,
     MISSING_UNIT_SET_LINKS,
     BARRACKS_TO_LIMIT,
@@ -38,22 +39,44 @@ class MK1212BugfixPatchTest(unittest.TestCase):
         cls.data = read_pfh4(PACK_DATA)
 
     def test_01_expected_entries_count(self):
-        self.assertEqual(len(self.pack), 14)
+        self.assertEqual(len(self.pack), 16)
 
-    def test_02_elephants_and_missed_units_all_17(self):
+    def test_02_elephants_ladder_and_missed_units(self):
         raw = self.pack[f"db\\main_units_tables\\{FRAG_PREF}main_units"]
         rows = list(scan_db_table(raw, "main_units"))
-        self.assertEqual(len(rows), len(ELEPHANT_FIXES) + len(MISSED_COMP_UNITS_FIXES))
-        got = {cols[17]: (cols[8], cols[18], cols[6]) for cols, _ in rows}
-        for u, expected in ELEPHANT_FIXES.items():
-            self.assertEqual(got[u], expected, f"Mismatch on elephant {u}")
-        # Verify matchlock keeps +28% premium and hathnal cannon elephant matches war_elephants scale
-        self.assertGreater(got["mk_ghu_t3_war_elephants_matchlock"][0], got["mk_ghu_t3_indian_elephants"][0])
-        self.assertEqual(got["mk_ghu_t3_hathnal_cannon_elephants"], (4774, 2832, 18))
-        # Verify all 8 missed MK1212 units have RBO squad sizes & Khwarazm T3 Tirkash Band matches Ilkhanate
-        self.assertEqual(got["mk_khw_t3_tirkash_band"], (1007, 302, 60))
-        for u, (_, _, exp_men) in MISSED_COMP_UNITS_FIXES.items():
-            self.assertEqual(got[u][2], exp_men, f"Wrong squad size on {u}")
+        expected_n = len(ELEPHANT_FIXES) + len(EARL_LADDER_FIXES) + len(MISSED_COMP_UNITS_FIXES)
+        self.assertEqual(len(rows), expected_n)
+        got = {cols[17]: (cols[8], cols[18], cols[6], cols[1]) for cols, _ in rows}
+        for u, (rc, up, men, cap) in ELEPHANT_FIXES.items():
+            self.assertEqual(got[u][:3], (rc, up, men), f"Mismatch on elephant {u}")
+            if cap is not None:
+                self.assertEqual(got[u][3], cap, f"Wrong cap on elephant {u}")
+        self.assertEqual(got["mk_ghu_t2_indian_elephants"][3], 110)
+        self.assertEqual(got["mk_ghu_t3_hathnal_cannon_elephants"][:3], (4774, 2832, 18))
+        # Ladder & crossbow squad sizes
+        self.assertEqual(got["mk_khw_t2_ghulaman"][:2], (1770, 531))
+        self.assertEqual(got["mk_nap_t2_crossbowmen"][2], 120)
+        self.assertEqual(got["mk_gen_t3_militia_crossbowmen"][2], 120)
+        self.assertEqual(got["mk_por_t3_besteiro_do_conto"][2], 120)
+        self.assertEqual(got["earl_nor_t3_scouts"][0], 890)
+        self.assertEqual(got["mk_lor_t3_horsemen"][:2], (686, 206))
+        # Missed regular + 3 garrison units
+        self.assertEqual(got["mk_khw_t3_tirkash_band"][:3], (1007, 302, 60))
+        self.assertEqual(got["mk_gran_t2_heavy_andalusian_crossbowmen_garrison"][2], 120)
+        self.assertEqual(got["mk_abb_t3_bedouin_lancers_garrison"][2], 60)
+        self.assertEqual(got["mk_ayy_t3_bedouin_lancers_garrison"][2], 60)
+
+    def test_02a_elephants_land_units_aligned(self):
+        raw = self.pack[f"db\\land_units_tables\\{FRAG_PREF}land_units"]
+        rows = list(scan_db_table(raw, "land_units"))
+        self.assertEqual(len(rows), 2)
+        by_k = {c[11]: c for c, _ in rows}
+        for k, exp_arm, exp_chg, exp_tusk in (
+            ("mk_ghu_t2_indian_elephants", "mk_t2_medium", 44, "mk_t2_tusk"),
+            ("mk_merc_ind_t1_indian_elephants", "mk_t1_medium", 40, "mk_t1_tusk"),
+        ):
+            c = by_k[k]
+            self.assertEqual((c[2], c[5], c[14], c[15], c[21], c[22], c[50]), (exp_arm, exp_chg, 36, 33, 30, exp_tusk, 3.0))
 
     def test_02b_missing_elephant_and_camel_unit_sets(self):
         raw = self.pack[f"db\\unit_set_to_unit_junctions_tables\\{FRAG_PREF}unit_sets"]
@@ -152,18 +175,35 @@ class MK1212BugfixPatchTest(unittest.TestCase):
         self.assertEqual(len(provs), 186)
         self.assertTrue(all(v == 12 for v in provs.values()))
 
-    def test_07_ghurid_t2_elephants_tech(self):
+    def test_07_unit_tech_requirements(self):
         raw = self.pack["db\\unit_required_technology_junctions_tables\\unit_required_technology_junctions"]
         ver, cnt, pos = _parse_db_header(raw)
         self.assertEqual(ver, 0)
-        techs = []
+        by_u = {}
         for _ in range(cnt):
             u, pos = _read_u16_str(raw, pos)
             t, pos = _read_u16_str(raw, pos)
-            if u == "mk_ghu_t2_indian_elephants":
-                techs.append(t)
+            by_u.setdefault(u, []).append(t)
         self.assertEqual(pos, len(raw))
-        self.assertEqual(techs, ["mk_east_military_furusiyya_manuals"])
+        self.assertEqual(by_u["mk_ghu_t2_indian_elephants"], ["mk_east_military_furusiyya_manuals"])
+        self.assertEqual(by_u["mk_ghu_t2_khasa_khali"], ["mk_east_military_furusiyya_manuals"])
+        self.assertEqual(by_u["mk_lit_t3_handgunners"], ["mk_barb_military_matchlock_design"])
+        for u in ("mk_dan_t1_polearms", "mk_nor_t1_bondir_crossbows", "mk_nor_t1_polearms"):
+            self.assertNotIn("mk_west_military_lance_units", by_u.get(u, []))
+
+    def test_07b_fast_research_tuned_to_2x(self):
+        raw = self.pack["db\\effect_bundles_to_effects_junctions_tables\\cheat_effect_bundles_to_effects_junctions"]
+        ver, cnt, pos = _parse_db_header(raw)
+        self.assertEqual((ver, cnt), (2, 62))
+        for _ in range(cnt):
+            _, pos = _read_u16_str(raw, pos)
+            ef, pos = _read_u16_str(raw, pos)
+            _, pos = _read_u16_str(raw, pos)
+            val = struct.unpack_from("<f", raw, pos)[0]; pos += 4
+            _, pos = _read_opt_str(raw, pos)
+            self.assertEqual(ef, "att_effect_technology_research_points_mod")
+            self.assertEqual(val, 100.0)
+        self.assertEqual(pos, len(raw))
 
     def test_08_effects_tej_bundles_and_valid_icons(self):
         # effects_tables

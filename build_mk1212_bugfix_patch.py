@@ -48,6 +48,10 @@ PACK_DATA = os.path.join(GAME_DIR, "data", "data.pack")
 PACK_COMP = os.path.join(WS, "1429109380", "1212compbuild_v2.pack")
 PACK_SCRIPTS = os.path.join(WS, "1934544571", "1-1212scripts.pack")
 PACK_EARL = os.path.join(WS, "3847898039", "realistic_battle_overhaul_ultimate_1212_integrated.pack")
+PACK_FAST_RESEARCH = next(
+    (os.path.join(root, f) for root, _, files in os.walk(WS) for f in files if f == "2x-fast-research_1212AD.pack"),
+    None,
+)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT_PACK = os.path.join(HERE, "dist", "!mk1212_ee_bugfix_patch.pack")
@@ -100,8 +104,8 @@ def _emit_db(ver, rows, seed):
     return b"\xfd\xfe\xfc\xff$\x00" + guid + tag + struct.pack("<I", len(rows)) + b"".join(rows)
 
 
-def _pack_main_units_row(cols):
-    layout = DB_SCHEMAS["main_units"][1]
+def _pack_db_row(schema_name, cols):
+    layout = DB_SCHEMAS[schema_name][1]
     parts = []
     for kind, val in zip(layout, cols):
         if kind == "?":
@@ -114,36 +118,58 @@ def _pack_main_units_row(cols):
             parts.append(struct.pack("<i", val))
         elif kind == "q":
             parts.append(struct.pack("<q", val))
+        elif kind == "f":
+            parts.append(struct.pack("<f", val))
         else:
             raise ValueError(f"Unknown kind {kind}")
     return b"".join(parts)
 
 
-# --- Fix 1: Elephants (all 9 missed/unscaled) + 8 missed MK1212 units in Earl main_units ---
+def _pack_main_units_row(cols):
+    return _pack_db_row("main_units", cols)
+
+
+# --- Fix 1: Elephants (all 9 missed/unscaled) + Tier ladder fixes + 11 missed MK1212/garrison units ---
 ELEPHANT_FIXES = {
-    # land_unit -> (recruit_cost, upkeep_cost, num_men)
-    "mk_ghu_t1_indian_elephants":        (3464, 1377, 72),
-    "mk_ghu_t2_indian_elephants":        (4232, 1505, 72),
-    "mk_ghu_t3_indian_elephants":        (4648, 1574, 72),
-    "mk_ghu_t3_war_elephants_matchlock": (5048, 1670, 72),
-    "mk_ghu_t3_hathnal_cannon_elephants":(4774, 2832, 18),  # +2000/+2000 matching Earl war_elephants formula
-    "mk_khw_t1_indian_elephants":        (3464, 1377, 72),
-    "mk_khw_t2_indian_elephants":        (4232, 1505, 72),
-    "mk_khw_t3_indian_elephants":        (4648, 1574, 72),
-    "mk_merc_ind_t1_indian_elephants":   (3464, 1377, 72),
+    # unit -> (recruit_cost, upkeep_cost, num_men, campaign_cap_override_or_None)
+    "mk_ghu_t1_indian_elephants":         (3464, 1377, 72, None),
+    "mk_ghu_t2_indian_elephants":         (4232, 1505, 72, 110),   # Restore cap=110 (-100=10) matching T1/T3!
+    "mk_ghu_t3_indian_elephants":         (4648, 1574, 72, None),
+    "mk_ghu_t3_war_elephants_matchlock":  (5048, 1670, 72, None),
+    "mk_ghu_t3_hathnal_cannon_elephants": (4774, 2832, 18, None),  # +2000/+2000 matching Earl war_elephants formula
+    "mk_khw_t1_indian_elephants":         (3464, 1377, 72, None),
+    "mk_khw_t2_indian_elephants":         (4232, 1505, 72, None),
+    "mk_khw_t3_indian_elephants":         (4648, 1574, 72, None),
+    "mk_merc_ind_t1_indian_elephants":    (3464, 1377, 72, None),
 }
 
-# 8 recruitable MK1212 units missing from Earl's main_units (stuck at old MK1212 squad sizes!)
+# Tier progression cost/size ladder fixes (T1 < T2 < T3 & uniform RBO crossbow squad sizes)
+EARL_LADDER_FIXES = {
+    # unit -> (recruit_cost_or_None, upkeep_cost_or_None, num_men_or_None)
+    "mk_khw_t2_ghulaman":             (1770, 531, None),  # Was 1224/367 between T1 1527/458 and T3 2017/605
+    "mk_nap_t2_crossbowmen":          (None, None, 120),  # Was 90 between T1 120 and T3 120
+    "mk_gen_t3_militia_crossbowmen":  (None, None, 120),  # Was 90 after T1/T2 120
+    "mk_por_t3_besteiro_do_conto":    (None, None, 120),  # Was 90 after T2 120
+    "earl_nor_t3_scouts":             (890, None, None),  # Was 706 after T2 827 (matches earl_croat_t3_scouts)
+    "earl_swd_t3_scouts":             (890, None, None),  # Was 706 after T2 827
+    "earl_swi_t3_scouts":             (890, None, None),  # Was 706 after T2 827
+    "mk_lor_t3_horsemen":             (686, 206, None),   # Was 406/206 after T2 566/170
+}
+
+# 11 MK1212 units (8 regular + 3 garrison) missing from Earl's main_units (stuck at old MK1212 squad sizes!)
 MISSED_COMP_UNITS_FIXES = {
     # unit -> (recruit_cost, upkeep_cost, num_men)  (None = keep comp cost/upkeep)
-    "mk_khw_t3_tirkash_band":       (1007, 302, 60),  # Matches Earl's mk_ilkhan_t3_tirkash_band (was 80m 1111/333)
-    "mk_jer_t1_crossbowmen":        (None, None, 120),
-    "mk_jer_t1_foot_turcopoles":    (None, None, 90),
-    "mk_jer_t1_knights":            (None, None, 60),
-    "mk_jer_t1_knights_dismounted": (None, None, 150),
-    "mk_jer_t1_militia_spearmen":   (None, None, 210),
-    "mk_jer_t1_spearmen":           (None, None, 180),
-    "mk_jer_t1_turcopole_scouts":   (None, None, 60),
+    "mk_khw_t3_tirkash_band":                          (1007, 302, 60),  # Matches Earl's mk_ilkhan_t3_tirkash_band
+    "mk_jer_t1_crossbowmen":                           (None, None, 120),
+    "mk_jer_t1_foot_turcopoles":                       (None, None, 90),
+    "mk_jer_t1_knights":                               (None, None, 60),
+    "mk_jer_t1_knights_dismounted":                    (None, None, 150),
+    "mk_jer_t1_militia_spearmen":                      (None, None, 210),
+    "mk_jer_t1_spearmen":                              (None, None, 180),
+    "mk_jer_t1_turcopole_scouts":                      (None, None, 60),
+    "mk_gran_t2_heavy_andalusian_crossbowmen_garrison":(None, None, 120),
+    "mk_abb_t3_bedouin_lancers_garrison":              (None, None, 60),
+    "mk_ayy_t3_bedouin_lancers_garrison":              (None, None, 60),
 }
 
 
@@ -151,18 +177,34 @@ def build_fix_elephants_and_missed_units(earl_pack, comp_pack):
     raw = earl_pack["db\\main_units_tables\\@@@@@@@@@@earl_cav_main_units"]
     out_rows = []
     found_ele = set()
+    found_lad = set()
     for cols, _ in scan_db_table(raw, "main_units"):
         unit = cols[17]
         if unit in ELEPHANT_FIXES:
-            rc, up, men = ELEPHANT_FIXES[unit]
+            rc, up, men, cap = ELEPHANT_FIXES[unit]
             new_cols = list(cols)
             new_cols[6] = men
             new_cols[8] = rc
             new_cols[14] = rc
             new_cols[18] = up
+            if cap is not None:
+                new_cols[1] = cap
             out_rows.append(_pack_main_units_row(new_cols))
             found_ele.add(unit)
+        elif unit in EARL_LADDER_FIXES:
+            rc, up, men = EARL_LADDER_FIXES[unit]
+            new_cols = list(cols)
+            if men is not None:
+                new_cols[6] = men
+            if rc is not None:
+                new_cols[8] = rc
+                new_cols[14] = rc
+            if up is not None:
+                new_cols[18] = up
+            out_rows.append(_pack_main_units_row(new_cols))
+            found_lad.add(unit)
     assert found_ele == set(ELEPHANT_FIXES.keys()), f"Missing elephant units: {set(ELEPHANT_FIXES) - found_ele}"
+    assert found_lad == set(EARL_LADDER_FIXES.keys()), f"Missing ladder units: {set(EARL_LADDER_FIXES) - found_lad}"
 
     raw_comp = comp_pack["db\\main_units_tables\\main_units"]
     found_miss = set()
@@ -180,7 +222,36 @@ def build_fix_elephants_and_missed_units(earl_pack, comp_pack):
             out_rows.append(_pack_main_units_row(new_cols))
             found_miss.add(unit)
     assert found_miss == set(MISSED_COMP_UNITS_FIXES.keys()), f"Missing comp units: {set(MISSED_COMP_UNITS_FIXES) - found_miss}"
-    return _build_db_table("main_units", out_rows, "fix_elephants_main_units"), len(found_ele), len(found_miss)
+    return _build_db_table("main_units", out_rows, "fix_elephants_main_units"), len(found_ele), len(found_lad), len(found_miss)
+
+
+# --- Fix 1a: Align 2 forgotten Indian Elephants in land_units to Earl's RBO elephant baseline ---
+def build_fix_elephants_land_units(earl_pack):
+    # Prefer RBO_x64 overlay's spotting-restored earl_land_units if installed so spotting range (2000) is preserved!
+    rbo_ee_path = os.path.join(GAME_DIR, "data", "@@@@@@rbo_x64_ee.pack")
+    lu_entry = "db\\land_units_tables\\@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@earl_land_units"
+    if os.path.isfile(rbo_ee_path):
+        rbo_ee = read_pfh4(rbo_ee_path)
+        raw = rbo_ee.get(lu_entry, earl_pack[lu_entry])
+    else:
+        raw = earl_pack[lu_entry]
+    by_key = {cols[11]: cols for cols, _ in scan_db_table(raw, "land_units")}
+
+    # Align combat/armour/HP/morale/spacing fields to Earl's matching tier peers while preserving unit identity/visuals/officer/voice
+    # Shared combat fields to copy: 0(acc), 2(armour), 5(chg), 13(man_entity), 14(morale), 15(hp+), 21(animals/stat), 22(melee_wep), 24(rank_depth), 25(armour_class), 45(flag), 50(spacing)
+    COPY_IDXS = (0, 2, 5, 13, 14, 15, 21, 22, 24, 25, 45, 50)
+    PAIRS = [
+        ("mk_ghu_t2_indian_elephants",      "mk_khw_t2_indian_elephants"),
+        ("mk_merc_ind_t1_indian_elephants", "mk_ghu_t1_indian_elephants"),
+    ]
+    out_rows = []
+    for target_k, tmpl_k in PAIRS:
+        t_cols = list(by_key[target_k])
+        src_cols = by_key[tmpl_k]
+        for idx in COPY_IDXS:
+            t_cols[idx] = src_cols[idx]
+        out_rows.append(_pack_db_row("land_units", t_cols))
+    return _build_db_table("land_units", out_rows, "fix_elephants_land_units"), len(out_rows)
 
 
 # --- Fix 1b: Missed Elephant & Camel memberships in Earl's unit_set_to_unit_junctions ---
@@ -188,6 +259,7 @@ MISSING_UNIT_SET_LINKS = [
     # 5 Indian elephants missed in earl_unit_set_elephant & earl_unit_set_elephant_cheap
     ("mk_ghu_t2_indian_elephants",      "earl_unit_set_elephant"),
     ("mk_ghu_t2_indian_elephants",      "earl_unit_set_elephant_cheap"),
+    ("mk_ghu_t2_indian_elephants",      "earl_unit_set_for_ai_recruitment_cap"),  # Matches cap=110 (-100=10)
     ("mk_ghu_t2_indian_elephants",      "missile_units_bows"),
     ("mk_khw_t1_indian_elephants",      "earl_unit_set_elephant"),
     ("mk_khw_t1_indian_elephants",      "earl_unit_set_elephant_cheap"),
@@ -401,23 +473,63 @@ def build_fix_seasonal_effects(data_pack, comp_pack):
     return _emit_db(ver, out_rows, "fix_season_province_effect_bundles"), len(all_mk_provs), len(out_rows)
 
 
-# --- Fix 9: MK1212 #19 Ghurid T2 Indian Elephants tech requirement ---
-def build_fix_ghurid_t2_elephants_tech(comp_pack):
+# --- Fix 9: Unit required technology fixes (Ghurid T2 elephants & Khasa Khali, Lithuania T3 handgunners, Scandinavian T1 base units) ---
+TECH_REMAP = {
+    ("mk_ghu_t2_indian_elephants", "mk_east_military_centralized_army_structure"): "mk_east_military_furusiyya_manuals",
+    ("mk_ghu_t2_khasa_khali",      "mk_east_military_centralized_army_structure"): "mk_east_military_furusiyya_manuals",
+    ("mk_lit_t3_handgunners",      "mk_orth_military_provincial_military_administration"): "mk_barb_military_matchlock_design",
+}
+TECH_REMOVE = {
+    # Basic T1 castle_1 / city_walled_1 units mistakenly gated behind T2 mk_west_military_lance_units
+    ("mk_dan_t1_polearms",         "mk_west_military_lance_units"),
+    ("mk_nor_t1_bondir_crossbows", "mk_west_military_lance_units"),
+    ("mk_nor_t1_polearms",         "mk_west_military_lance_units"),
+}
+
+
+def build_fix_unit_tech_requirements(comp_pack):
     raw = comp_pack["db\\unit_required_technology_junctions_tables\\unit_required_technology_junctions"]
     ver, count, pos = _parse_db_header(raw)
     assert ver == 0
     rows = []
-    fixed = 0
+    remapped = 0
+    removed = 0
     for _ in range(count):
         u, pos = _read_u16_str(raw, pos)
         t, pos = _read_u16_str(raw, pos)
-        if u == "mk_ghu_t2_indian_elephants" and t == "mk_east_military_centralized_army_structure":
-            t = "mk_east_military_furusiyya_manuals"
-            fixed += 1
+        if (u, t) in TECH_REMOVE:
+            removed += 1
+            continue
+        if (u, t) in TECH_REMAP:
+            t = TECH_REMAP[(u, t)]
+            remapped += 1
         rows.append(_pack_str(u) + _pack_str(t))
     assert pos == len(raw), f"unit_required_technology_junctions mismatch: {pos} != {len(raw)}"
-    assert fixed == 1, f"Expected 1 Ghurid T2 elephant tech fix, got {fixed}"
-    return _emit_db(ver, rows, "fix_urtj"), fixed
+    assert remapped == len(TECH_REMAP), f"Expected {len(TECH_REMAP)} tech remaps, got {remapped}"
+    assert removed == len(TECH_REMOVE), f"Expected {len(TECH_REMOVE)} tech removals, got {removed}"
+    return _emit_db(ver, rows, "fix_urtj"), remapped, removed
+
+
+# --- Fix 12: Tune 2x-fast-research_1212AD.pack from +175% (2.75x) down to true +100% (2.0x) ---
+def build_fix_fast_research_2x(res_pack):
+    raw = res_pack["db\\effect_bundles_to_effects_junctions_tables\\cheat_effect_bundles_to_effects_junctions"]
+    ver, cnt, pos = _parse_db_header(raw)
+    assert ver == 2
+    rows = []
+    changed = 0
+    for _ in range(cnt):
+        b, pos = _read_u16_str(raw, pos)
+        ef, pos = _read_u16_str(raw, pos)
+        sc, pos = _read_u16_str(raw, pos)
+        val = struct.unpack_from("<f", raw, pos)[0]; pos += 4
+        st, pos = _read_opt_str(raw, pos)
+        if ef == "att_effect_technology_research_points_mod" and abs(val - 175.0) < 0.01:
+            val = 100.0  # Base 100% + 100% = true 2.0x research speed!
+            changed += 1
+        rows.append(_pack_str(b) + _pack_str(ef) + _pack_str(sc) + struct.pack("<f", val) + _pack_opt_str(st))
+    assert pos == len(raw), f"fast_research EOF mismatch: {pos} != {len(raw)}"
+    assert changed == 62, f"Expected 62 research rows tuned, got {changed}"
+    return _emit_db(ver, rows, "fix_fast_research_2x"), changed
 
 
 # --- Fix 4 (HRE Reform V +1 PO) + Fix 8 (Gun Foundry tooltip) + Fix 11 (Leaderless integrity bundle) ---
@@ -669,12 +781,17 @@ def main():
     comp = read_pfh4(PACK_COMP)
     scr = read_pfh4(PACK_SCRIPTS)
     earl = read_pfh4(PACK_EARL)
+    res_p = read_pfh4(PACK_FAST_RESEARCH) if PACK_FAST_RESEARCH else None
 
     entries = {}
 
-    ele_bin, n_ele, n_miss = build_fix_elephants_and_missed_units(earl, comp)
+    ele_bin, n_ele, n_lad, n_miss = build_fix_elephants_and_missed_units(earl, comp)
     entries[f"db\\main_units_tables\\{FRAG_PREF}main_units"] = ele_bin
-    print(f"[Fix 1] main_units rescaled: {n_ele} elephants + {n_miss} missed MK1212 units (total {n_ele + n_miss})")
+    print(f"[Fix 1] main_units: {n_ele} elephants + {n_lad} tier-ladder fixes + {n_miss} missed/garrison units (total {n_ele + n_lad + n_miss})")
+
+    lu_bin, n_lu = build_fix_elephants_land_units(earl)
+    entries[f"db\\land_units_tables\\{FRAG_PREF}land_units"] = lu_bin
+    print(f"[Fix 1a] Forgotten Indian Elephants land_units aligned to RBO baseline: {n_lu} units")
 
     us_bin, n_us = build_fix_unit_sets(earl)
     entries[f"db\\unit_set_to_unit_junctions_tables\\{FRAG_PREF}unit_sets"] = us_bin
@@ -696,9 +813,14 @@ def main():
     entries[f"db\\season_province_effect_bundles_tables\\{FRAG_PREF}speb"] = speb_bin
     print(f"[Fix 7] Seasonal effects (#17) mapped to {n_provs} MK1212 provinces: {n_speb} rows")
 
-    urtj_bin, n_urtj = build_fix_ghurid_t2_elephants_tech(comp)
+    urtj_bin, n_remap, n_rem = build_fix_unit_tech_requirements(comp)
     entries["db\\unit_required_technology_junctions_tables\\unit_required_technology_junctions"] = urtj_bin
-    print(f"[Fix 9] Ghurid T2 Indian Elephants (#19) tech tier fixed: {n_urtj} row")
+    print(f"[Fix 9] Unit tech requirements fixed: {n_remap} remapped (Ghurids T2, Lithuania T3) + {n_rem} removed (Scandinavia T1)")
+
+    if res_p is not None:
+        res_bin, n_res = build_fix_fast_research_2x(res_p)
+        entries["db\\effect_bundles_to_effects_junctions_tables\\cheat_effect_bundles_to_effects_junctions"] = res_bin
+        print(f"[Fix 12] Fast research tuned +175% (2.75x) -> +100% (true 2.0x): {n_res} factions")
 
     eff_bin, tej_bin, eb_bin, ebj_bin = build_fix_effects_and_bundles(data, comp, scr)
     entries[f"db\\effects_tables\\{FRAG_PREF}effects"] = eff_bin
