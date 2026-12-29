@@ -11,8 +11,11 @@ Verifies:
 """
 import os
 import re
+import shutil
 import struct
+import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, r"C:\Antigravity\Projects\RBO_x64\tools")
@@ -178,6 +181,20 @@ class QualityBalancePackTest(unittest.TestCase):
             d["effects_description_earl_effect_force_army_campaign_elephant_unit_upkeep"],
             "Стоимость содержания слонов: %+n%",
         )
+
+    def test_07_real_lua51_compile_all_lua_files(self):
+        """Verify EVERY Lua file in quality balance & base bugfix packs compiles cleanly with Lua 5.1 luac -p."""
+        luac = shutil.which("luac")
+        self.assertIsNotNone(luac, "Expected Lua 5.1 luac on PATH")
+        with tempfile.TemporaryDirectory() as td:
+            for label, pk in [("quality_balance", self.pack), ("mk1212_base", self.mk_pack)]:
+                for k, v in pk.items():
+                    if k.endswith(".lua"):
+                        fp = os.path.join(td, f"{label}_{os.path.basename(k)}")
+                        with open(fp, "wb") as f:
+                            f.write(v)
+                        rc = subprocess.run([luac, "-p", fp], capture_output=True, text=True)
+                        self.assertEqual(rc.returncode, 0, f"luac -p failed on {label}/{k}:\n{rc.stderr}")
 
 
 if __name__ == "__main__":

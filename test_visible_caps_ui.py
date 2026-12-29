@@ -9,7 +9,10 @@ Verifies:
 """
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, r"C:\Antigravity\Projects\MK1212-Crowns-Gods-Cogs-RU")
@@ -144,6 +147,143 @@ class VisibleUnitCapsUITest(unittest.TestCase):
         self.assertIn("[[col:red]]Вы уже наняли максимально возможное число таких отрядов.[[/col]]", pass1)
         self.assertIn("Лимит отряда во фракции: 10 / 10", pass1)
         self.assertEqual(pass1.count("ЛКМ - нанять"), 1)
+
+    def test_05_real_lua51_compile_and_live_execution(self):
+        """Compile generated mechanics_population_ui.lua with real Lua 5.1 luac -p and run live mock tests."""
+        luac = shutil.which("luac")
+        lua = shutil.which("lua")
+        self.assertIsNotNone(luac, "Expected Lua 5.1 luac on PATH")
+        self.assertIsNotNone(lua, "Expected Lua 5.1 lua on PATH")
+
+        with tempfile.TemporaryDirectory() as td:
+            ui_path = os.path.join(td, "mechanics_population_ui.lua")
+            with open(ui_path, "wb") as f:
+                f.write(self.pack[LUA_PATH])
+
+            # 1. Exact Lua 5.1 bytecode compilation check
+            rc = subprocess.run([luac, "-p", ui_path], capture_output=True, text=True)
+            self.assertEqual(rc.returncode, 0, f"luac -p failed:\n{rc.stderr}")
+
+            # 2. Live Lua 5.1 end-to-end execution test with mock ATTILA objects
+            harness = os.path.join(td, "harness.lua")
+            with open(harness, "w", encoding="utf-8") as f:
+                f.write(
+                    f"""
+function SplitString(str, delim)
+  local res = {{}}
+  local pattern = string.format("([^%s]+)%s()", delim, delim)
+  local pos = 1
+  while true do
+    local line, nextpos = str:match(pattern, pos)
+    if not line then break end
+    table.insert(res, line)
+    pos = nextpos
+  end
+  return res
+end
+
+subRecruitableUnit = "ЛКМ - нанять этот отряд."
+POPULATIONS_CLASSES_STRINGS = {{"знати", "горожан", "крестьян", "туземцев", "иноземцев"}}
+REGIONS_NAMES_LOCALISATION = {{ att_reg_makran_phra = "Зарандж" }}
+POPULATION_REGIONS_MANPOWER = {{ att_reg_makran_phra = {{100, 900, 1200, 300, 50}} }}
+POPULATION_UNITS_TO_POPULATION = {{ mk_ghu_t1_indian_elephants = {{72, 3}} }}
+POPULATION_UNITS_IN_RECRUITMENT = {{ ["42"] = {{"mk_ghu_t1_indian_elephants"}} }}
+RBO_CAP_REGION_OVERRIDE = {{
+  att_reg_makran_phra = {{ earl_unit_set_elephant = 5 }},
+  att_reg_makran_pura = {{ earl_unit_set_elephant = 5 }},
+}}
+
+local function mk_list(items)
+  return {{
+    num_items = function() return #items end,
+    item_at = function(_, i) return items[i + 1] end,
+  }}
+end
+
+local mock_region1 = {{
+  name = function() return "att_reg_makran_phra" end,
+  slot_list = function() return mk_list({{}}) end,
+}}
+local mock_region2 = {{
+  name = function() return "att_reg_makran_pura" end,
+  slot_list = function() return mk_list({{}}) end,
+}}
+local mock_unit1 = {{ unit_key = function() return "mk_ghu_t1_indian_elephants" end }}
+local mock_unit2 = {{ unit_key = function() return "mk_ghu_t1_indian_elephants" end }}
+local mock_gen = {{ cqi = function() return 42 end }}
+local mock_force = {{
+  has_general = function() return true end,
+  general_character = function() return mock_gen end,
+  unit_list = function() return mk_list({{mock_unit1, mock_unit2}}) end,
+}}
+local mock_faction = {{
+  is_null_interface = function() return false end,
+  name = function() return "mk_fact_ghurids" end,
+  is_horde = function() return false end,
+  has_technology = function() return false end,
+  region_list = function() return mk_list({{mock_region1, mock_region2}}) end,
+  military_force_list = function() return mk_list({{mock_force}}) end,
+}}
+LAST_CHARACTER_SELECTED = {{
+  faction = function() return mock_faction end,
+  region = function() return mock_region1 end,
+  cqi = function() return 42 end,
+}}
+
+local current_tt = "Индийские слоны (Ранние)||Невозможно нанять отряд\\nУ вас нет ресурсов, необходимых для найма этого отряда.\\nЛКМ - нанять этот отряд; ПКМ - узнать больше"
+local disabled_called = false
+local state = "inactive"
+local mock_uic = {{
+  GetTooltipText = function() return current_tt end,
+  SetTooltipText = function(_, t) current_tt = t end,
+  CurrentState = function() return state end,
+  SetDisabled = function(_, v) disabled_called = v end,
+  Find = function(_, name)
+    return {{
+      Visible = function() return false end,
+      GetStateText = function() return "180" end,
+    }}
+  end,
+}}
+function UIComponent(x) return x end
+cm = {{
+  ui_root = function() return mock_uic end,
+  add_time_trigger = function() end,
+}}
+
+dofile({ui_path!r})
+
+-- Test 1: Hover over recruitable elephant card with native || lock warning (base 10 + 5 + 5 = 20, 2 active + 1 queued)
+local ctx = {{ string = "mk_ghu_t1_indian_elephants_recruitable", component = mock_uic }}
+OnComponentMouseOn_Population_UI(ctx)
+local tt1 = current_tt
+assert(not string.find(tt1, "||", 1, true), "|| must be eliminated: " .. tt1)
+assert(string.find(tt1, "У вас нет ресурсов", 1, true), "Native warning lost: " .. tt1)
+assert(string.find(tt1, "Лимит отряда во фракции: 2 (+1 в очереди) / 20", 1, true), "Wrong live cap: " .. tt1)
+assert(string.find(tt1, "Доступная численность крестьян в регионе Зарандж: 1200", 1, true), "Pop line missing: " .. tt1)
+assert(string.find(tt1, "Требуемое число людей: 72", 1, true), "Pop cost missing: " .. tt1)
+
+-- Test 2: Hover a 2nd and 3rd time -> must be 100% idempotent
+OnComponentMouseOn_Population_UI(ctx)
+assert(current_tt == tt1, "Not idempotent on 2nd hover!")
+OnComponentMouseOn_Population_UI(ctx)
+assert(current_tt == tt1, "Not idempotent on 3rd hover!")
+
+-- Test 3: Clicking unavailable (inactive) unit must NOT call SetDisabled(true)
+OnComponentLClickUp_Population_UI(ctx)
+assert(disabled_called == false, "SetDisabled was called on inactive unit!")
+
+-- Test 4: LandUnit hover with stripped || tooltip must NOT throw nil concat error
+current_tt = "Копейщики\\n\\nИспользуемое число людей: 180"
+OnComponentMouseOn_Population_UI({{ string = "LandUnit 3", component = mock_uic }})
+assert(string.find(current_tt, "Копейщики", 1, true), "LandUnit name lost")
+
+print("LIVE_LUA51_PASS")
+"""
+                )
+            run = subprocess.run([lua, harness], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, f"Live Lua 5.1 harness failed:\nSTDOUT:{run.stdout}\nSTDERR:{run.stderr}")
+            self.assertIn("LIVE_LUA51_PASS", run.stdout)
 
 
 if __name__ == "__main__":

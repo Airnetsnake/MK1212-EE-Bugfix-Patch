@@ -304,7 +304,7 @@ local function RBO_Strip_Custom_Recruit_Tooltip(raw_tt)
 \t\treturn "";
 \tend
 \t-- CRITICAL: ATTILA's ui/common ui/tooltip splits on "||" into primary vs hidden expanded_text!
-\t-- Convert any native "||" separator into "\n" so lock warnings, unit caps, and population stay visible.
+\t-- Convert any native "||" separator into newline so lock warnings, unit caps, and population stay visible.
 \traw_tt = string.gsub(raw_tt, "||", "\\n");
 \tlocal cut_pos = nil;
 \tfor i = 1, #RBO_CAP_MARKERS do
