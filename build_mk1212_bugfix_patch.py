@@ -175,11 +175,111 @@ MISSED_COMP_UNITS_FIXES = {
 }
 
 
+# Royal / ruler bodyguard clone fixes:
+# - Group A (26): MK1212 world_leader_only=1 accidentally dropped to 0 by Earl RBO
+#   (caused ordinary generals to see duplicate "+500 gold King's Bodyguard" cards).
+ROYAL_BODYGUARD_RESTORE_WL = {
+    "mk_arm_t1_king_levon", "mk_arm_t2_king", "mk_arm_t3_king",
+    "mk_boh_t1_king_bodyguard", "mk_boh_t2_king_bodyguard", "mk_boh_t3_king_bodyguard",
+    "mk_croat_T1_king_bodyguard", "mk_croat_T2_king_bodyguard", "mk_croat_T3_king_bodyguard",
+    "mk_eng_t1_king_bodyguard",
+    "mk_fre_t1_kings_bodyguard", "mk_fre_t2_kings_bodyguard", "mk_fre_t3_king_bodyguard",
+    "mk_hun_t1_king_bodyguard", "mk_hun_t2_king_bodyguard", "mk_hun_t3_king_bodyguard",
+    "mk_hun_t3_king_bodyguard_mathias_rex",
+    "mk_pol_t1_king_bodyguard_lesser_poland", "mk_pol_t2_king_bodyguard", "mk_pol_t3_king_bodyguard",
+    "mk_sco_t1_king_bodyguard",
+    "mk_serb_t2_king_bodyguard",
+    "mk_sic_t2_king_bodyguard",
+    "mk_tri_t1_mounted_elector_guard", "mk_tri_t2_mounted_elector_guard", "mk_tri_t3_mounted_elector_guard",
+}
+
+# - Group B (29): Cosmetic ruler bodyguard clones left world_leader_only=0 in MK1212,
+#   each verified safe (every mk_fact_* user keeps an uncapped regular general bodyguard
+#   at the exact same tier). Deliberately skips mk_hre_t3_kaiser_und_gefolge (Austria has
+#   no other T3 bodyguard) and brab/bur/wel duke/prince units (sole faction bodyguards).
+ROYAL_BODYGUARD_CLONE_CAPS = {
+    "mk_lat_t1_emperor_bodyguard", "mk_lat_t2_emperor_bodyguard", "mk_lat_t3_emperor_bodyguard",
+    "mk_bulg_t1_tsar_bodyguard", "mk_bulg_t2_tsar_bodyguards", "mk_bulg_t3_tsar_bodyguards",
+    "mk_ven_t1_doge_bodyguard", "mk_ven_t2_doge_bodyguard", "mk_ven_t3_doge_bodyguard",
+    "mk_tou_t1_count_bodyguard", "mk_tou_t2_count_bodyguard", "mk_tou_t3_count_bodyguard",
+    "mk_fla_t1_countguard", "mk_fla_t2_countguard", "mk_fla_t3_count_retinue",
+    "mk_hre_t1_kaiser_und_gefolge", "mk_hre_t2_kaiser_und_gefolge",
+    "mk_lit_t1_grand_duke_bodyguard", "mk_lit_t2_grand_duke_bodyguard", "mk_lit_t3_grand_duke_bodyguard",
+    "mk_sic_t1_bodyguard", "mk_sic_t2_bodyguard", "mk_sic_t3_bodyguard",
+    "mk_ger_t1_bav_duke_bodyguard", "mk_ger_t2_bav_duke_bodyguard", "mk_ger_t3_bav_duke_bodyguard",
+    "mk_rum_t1_sultan_bodyguards", "mk_rum_t2_sultan_bodyguards", "mk_rum_t3_sultan_bodyguards",
+}
+
+# - Group C (42): Existing world_leader_only=1 royal bodyguards that had campaign_cap=0
+#   (uncapped); adds campaign_cap=1 matching Castile/Aragon royal guards.
+ROYAL_BODYGUARD_EXISTING_WL_CAPS = {
+    "mk_abb_t1_caliph_bodyguard", "mk_abb_t2_caliph_bodyguard", "mk_abb_t3_caliph_bodyguard",
+    "mk_alm_t1_batana_al_rum",
+    "mk_alm_t1_nobat_al_djandariya", "mk_alm_t2_nobat_al_djandariya", "mk_alm_t3_nobat_al_djandariya",
+    "mk_ant_t1_prince_of_antioch", "mk_ant_t2_prince_of_antioch", "mk_ant_t3_prince_of_antioch",
+    "mk_ara_t1_king_bodyguard",
+    "mk_ayy_t1_sultans_bodyguard", "mk_ayy_t2_sultan_bodyguards", "mk_ayy_t3_sultan_bodyguards",
+    "mk_eng_t2_king_bodyguard", "mk_eng_t3_king_bodyguard",
+    "mk_gold_t1_khan_bodyguard", "mk_gold_t2_khan_bodyguard", "mk_gold_t3_khan_bodyguard",
+    "mk_gran_t2_malughun_bodyguard", "mk_gran_t3_boabdil_bodyguard", "mk_gran_t3_malughun_bodyguard",
+    "mk_haf_t1_ghuzz_bodyguard", "mk_haf_t1_nasara_al_rabat", "mk_haf_t2_nasara_al_rabat", "mk_haf_t3_nasara_al_rabat",
+    "mk_ilkhan_t1_khan_bodyguard", "mk_ilkhan_t2_khan_bodyguard", "mk_ilkhan_t3_khan_bodyguard",
+    "mk_jer_t1_jerusalem_kingsguard", "mk_jer_t2_king_bodyguard", "mk_jer_t3_king_bodyguard",
+    "mk_nap_t1_king", "mk_nap_t2_king", "mk_nap_t3_king",
+    "mk_nav_t1_kings_bodyguard", "mk_nav_t2_kings_bodyguard", "mk_nav_t3_kings_bodyguard",
+    "mk_por_t1_king_bodyguards", "mk_por_t2_king_bodyguards", "mk_por_t3_king_bodyguards",
+    "mk_sic_t3_naples_king_bodyguard",
+}
+
+ROYAL_BODYGUARD_ALL_CAPS = (
+    ROYAL_BODYGUARD_RESTORE_WL | ROYAL_BODYGUARD_CLONE_CAPS | ROYAL_BODYGUARD_EXISTING_WL_CAPS
+)
+
+# - Group D (1): Portugal ordinary T1 general bodyguard accidentally flagged world_leader_only=1 by Earl!
+NON_LEADER_BODYGUARD_RESTORE = {
+    "mk_por_t1_general_bodyguards",
+}
+
+
+def _collect_earl_ai_cap_units(earl_pack):
+    ai_cap = set()
+    for k in sorted(earl_pack):
+        if "unit_set_to_unit_junctions" not in k.lower():
+            continue
+        raw = earl_pack[k]
+        _, cnt, pos = _parse_db_header(raw)
+        for _ in range(cnt):
+            pos += 1  # exclude bool
+            for _ in range(3):
+                _, pos = _read_opt_str(raw, pos)
+            unit, pos = _read_opt_str(raw, pos)
+            uset, pos = _read_u16_str(raw, pos)
+            if unit and uset == "earl_unit_set_for_ai_recruitment_cap":
+                ai_cap.add(unit)
+    return ai_cap
+
+
 def build_fix_elephants_and_missed_units(earl_pack, comp_pack):
+    # Ensure disjoint fix sets and zero membership in Earl's -100 AI cap unit set
+    fix_sets = [
+        set(ELEPHANT_FIXES),
+        set(EARL_LADDER_FIXES),
+        set(MISSED_COMP_UNITS_FIXES),
+        set(ROYAL_BODYGUARD_ALL_CAPS),
+        set(NON_LEADER_BODYGUARD_RESTORE),
+    ]
+    total_unique = set().union(*fix_sets)
+    assert len(total_unique) == sum(len(s) for s in fix_sets), "Overlap detected across main_units fix sets!"
+    ai_cap_units = _collect_earl_ai_cap_units(earl_pack)
+    bad_ai_cap = ROYAL_BODYGUARD_ALL_CAPS & ai_cap_units
+    assert not bad_ai_cap, f"Royal bodyguard units in -100 AI cap set (would underflow cap=1): {bad_ai_cap}"
+
     raw = earl_pack["db\\main_units_tables\\@@@@@@@@@@earl_cav_main_units"]
     out_rows = []
     found_ele = set()
     found_lad = set()
+    found_royal = set()
+    found_non_leader = set()
     for cols, _ in scan_db_table(raw, "main_units"):
         unit = cols[17]
         if unit in ELEPHANT_FIXES:
@@ -205,8 +305,22 @@ def build_fix_elephants_and_missed_units(earl_pack, comp_pack):
                 new_cols[18] = up
             out_rows.append(_pack_main_units_row(new_cols))
             found_lad.add(unit)
+        elif unit in ROYAL_BODYGUARD_ALL_CAPS:
+            assert cols[1] == 0, f"Unexpected existing campaign_cap={cols[1]} on {unit}"
+            new_cols = list(cols)
+            new_cols[1] = 1   # campaign_cap = 1 (exact cap 1, not in Earl's -100 AI cap set)
+            new_cols[22] = 1  # world_leader_only = True (faction leader only)
+            out_rows.append(_pack_main_units_row(new_cols))
+            found_royal.add(unit)
+        elif unit in NON_LEADER_BODYGUARD_RESTORE:
+            new_cols = list(cols)
+            new_cols[22] = 0  # Restore world_leader_only = False on ordinary general bodyguard
+            out_rows.append(_pack_main_units_row(new_cols))
+            found_non_leader.add(unit)
     assert found_ele == set(ELEPHANT_FIXES.keys()), f"Missing elephant units: {set(ELEPHANT_FIXES) - found_ele}"
     assert found_lad == set(EARL_LADDER_FIXES.keys()), f"Missing ladder units: {set(EARL_LADDER_FIXES) - found_lad}"
+    assert found_royal == set(ROYAL_BODYGUARD_ALL_CAPS), f"Missing royal bodyguards: {ROYAL_BODYGUARD_ALL_CAPS - found_royal}"
+    assert found_non_leader == set(NON_LEADER_BODYGUARD_RESTORE), f"Missing non-leader restores: {NON_LEADER_BODYGUARD_RESTORE - found_non_leader}"
 
     raw_comp = comp_pack["db\\main_units_tables\\main_units"]
     found_miss = set()
@@ -224,7 +338,14 @@ def build_fix_elephants_and_missed_units(earl_pack, comp_pack):
             out_rows.append(_pack_main_units_row(new_cols))
             found_miss.add(unit)
     assert found_miss == set(MISSED_COMP_UNITS_FIXES.keys()), f"Missing comp units: {set(MISSED_COMP_UNITS_FIXES) - found_miss}"
-    return _build_db_table("main_units", out_rows, "fix_elephants_main_units"), len(found_ele), len(found_lad), len(found_miss)
+    return (
+        _build_db_table("main_units", out_rows, "fix_elephants_main_units"),
+        len(found_ele),
+        len(found_lad),
+        len(found_miss),
+        len(found_royal),
+        len(found_non_leader),
+    )
 
 
 # --- Fix 1a: Align 2 forgotten Indian Elephants in land_units to Earl's RBO elephant baseline ---
@@ -789,9 +910,13 @@ def main():
     rbo_entries = {}
 
     # === PACK 2: RBO & Submods Balance/Fix Pack (!rbo_balance_bugfix_patch.pack) ===
-    ele_bin, n_ele, n_lad, n_miss = build_fix_elephants_and_missed_units(earl, comp)
+    ele_bin, n_ele, n_lad, n_miss, n_royal, n_non_ldr = build_fix_elephants_and_missed_units(earl, comp)
     rbo_entries[f"db\\main_units_tables\\{FRAG_PREF_RBO}main_units"] = ele_bin
-    print(f"[RBO Fix 1] main_units: {n_ele} elephants + {n_lad} tier-ladder fixes + {n_miss} missed/garrison units (total {n_ele + n_lad + n_miss})")
+    print(
+        f"[RBO Fix 1] main_units: {n_ele} elephants + {n_lad} tier-ladder + {n_miss} missed/garrison "
+        f"+ {n_royal} royal bodyguards (world_leader_only=1, cap=1) + {n_non_ldr} Portugal T1 general restore "
+        f"(total {n_ele + n_lad + n_miss + n_royal + n_non_ldr})"
+    )
 
     lu_bin, n_lu = build_fix_elephants_land_units(earl)
     rbo_entries[f"db\\land_units_tables\\{FRAG_PREF_RBO}land_units"] = lu_bin

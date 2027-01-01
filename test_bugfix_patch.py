@@ -16,17 +16,26 @@ from build_trilogy_ru import read_pfh4
 from build_overlay_pack import parse_loc_dict
 from rbo_overlay_extras import scan_db_table
 from build_mk1212_bugfix_patch import (
+    GAME_DIR,
     OUT_PACK_MK1212,
     OUT_PACK_RBO,
+    PACK_COMP,
     PACK_DATA,
+    PACK_EARL,
     FRAG_PREF_MK,
     FRAG_PREF_RBO,
     ELEPHANT_FIXES,
     EARL_LADDER_FIXES,
     MISSED_COMP_UNITS_FIXES,
+    ROYAL_BODYGUARD_RESTORE_WL,
+    ROYAL_BODYGUARD_CLONE_CAPS,
+    ROYAL_BODYGUARD_EXISTING_WL_CAPS,
+    ROYAL_BODYGUARD_ALL_CAPS,
+    NON_LEADER_BODYGUARD_RESTORE,
     MISSING_UNIT_SET_LINKS,
     BARRACKS_TO_LIMIT,
     ZAFFONES_FIX,
+    _collect_earl_ai_cap_units,
     _parse_db_header,
     _read_u16_str,
     _read_opt_str,
@@ -50,9 +59,16 @@ class MK1212BugfixPatchTest(unittest.TestCase):
     def test_02_elephants_ladder_and_missed_units(self):
         raw = self.rbo_pack[f"db\\main_units_tables\\{FRAG_PREF_RBO}main_units"]
         rows = list(scan_db_table(raw, "main_units"))
-        expected_n = len(ELEPHANT_FIXES) + len(EARL_LADDER_FIXES) + len(MISSED_COMP_UNITS_FIXES)
+        expected_n = (
+            len(ELEPHANT_FIXES)
+            + len(EARL_LADDER_FIXES)
+            + len(MISSED_COMP_UNITS_FIXES)
+            + len(ROYAL_BODYGUARD_ALL_CAPS)
+            + len(NON_LEADER_BODYGUARD_RESTORE)
+        )
         self.assertEqual(len(rows), expected_n)
-        got = {cols[17]: (cols[8], cols[18], cols[6], cols[1]) for cols, _ in rows}
+        got = {cols[17]: (cols[8], cols[18], cols[6], cols[1], cols[22]) for cols, _ in rows}
+        self.assertEqual(len(got), expected_n, "Duplicate unit primary keys in main_units override")
         for u, (rc, up, men, cap) in ELEPHANT_FIXES.items():
             self.assertEqual(got[u][:3], (rc, up, men), f"Mismatch on elephant {u}")
             if cap is not None:
@@ -71,6 +87,80 @@ class MK1212BugfixPatchTest(unittest.TestCase):
         self.assertEqual(got["mk_gran_t2_heavy_andalusian_crossbowmen_garrison"][2], 120)
         self.assertEqual(got["mk_abb_t3_bedouin_lancers_garrison"][2], 60)
         self.assertEqual(got["mk_ayy_t3_bedouin_lancers_garrison"][2], 60)
+
+    def test_02c_royal_bodyguards_leader_only_and_cap_1(self):
+        raw = self.rbo_pack[f"db\\main_units_tables\\{FRAG_PREF_RBO}main_units"]
+        got = {cols[17]: cols for cols, _ in scan_db_table(raw, "main_units")}
+
+        # 1. Exact counts & every royal/ruler bodyguard has world_leader_only=1 and campaign_cap=1
+        self.assertEqual(len(ROYAL_BODYGUARD_RESTORE_WL), 26)
+        self.assertEqual(len(ROYAL_BODYGUARD_CLONE_CAPS), 29)
+        self.assertEqual(len(ROYAL_BODYGUARD_EXISTING_WL_CAPS), 42)
+        self.assertEqual(len(ROYAL_BODYGUARD_ALL_CAPS), 97)
+        for u in ROYAL_BODYGUARD_ALL_CAPS:
+            self.assertIn(u, got, f"Missing royal bodyguard override: {u}")
+            self.assertEqual(got[u][22], 1, f"Expected world_leader_only=1 on {u}")
+            self.assertEqual(got[u][1], 1, f"Expected campaign_cap=1 on {u}")
+
+        # 2. Portugal T1 ordinary general bodyguard restored to world_leader_only=0
+        self.assertIn("mk_por_t1_general_bodyguards", got)
+        self.assertEqual(got["mk_por_t1_general_bodyguards"][22], 0)
+        self.assertEqual(got["mk_por_t1_general_bodyguards"][1], 0)
+
+        # 3. Verify NONE of the cap=1 royal bodyguards is in Earl's -100 AI cap set
+        earl = read_pfh4(PACK_EARL)
+        ai_cap = _collect_earl_ai_cap_units(earl)
+        self.assertEqual(ROYAL_BODYGUARD_ALL_CAPS & ai_cap, set())
+
+        # 4. Verify ZERO shadowing by #1 @@@@@@rbo_x64_ee.pack if installed
+        ee_path = os.path.join(GAME_DIR, "data", "@@@@@@rbo_x64_ee.pack")
+        if os.path.isfile(ee_path):
+            ee = read_pfh4(ee_path)
+            ee_mu = {c[17] for c, _ in scan_db_table(ee["db\\main_units_tables\\main_units"], "main_units")}
+            self.assertEqual((ROYAL_BODYGUARD_ALL_CAPS | NON_LEADER_BODYGUARD_RESTORE) & ee_mu, set())
+
+        # 5. Live invariant across ALL mk_fact_* factions in commander_unit_permissions:
+        #    no faction/tier may lose its last non-leader bodyguard, and Portugal T1 must be fixed!
+        comp = read_pfh4(PACK_COMP)
+        eff_mu = {c[17]: c for c, _ in scan_db_table(comp["db\\main_units_tables\\main_units"], "main_units")}
+        eff_mu.update({c[17]: c for c, _ in scan_db_table(earl["db\\main_units_tables\\@@@@@@@@@@earl_cav_main_units"], "main_units")})
+        post_mu = dict(eff_mu)
+        post_mu.update(got)
+
+        def tier_of(u):
+            ul = u.lower()
+            if "_t1_" in ul: return 1
+            if "_t2_" in ul: return 2
+            if "_t3_" in ul: return 3
+            return 0
+
+        fact_units = {}
+        for p in (comp, earl):
+            for k in sorted(p):
+                if k.lower().startswith("db\\commander_unit_permissions_tables\\"):
+                    r = p[k]
+                    _, cnt, pos = _parse_db_header(r)
+                    for _ in range(cnt):
+                        _, pos = _read_opt_str(r, pos)
+                        fact, pos = _read_opt_str(r, pos)
+                        _, pos = _read_opt_str(r, pos)
+                        u, pos = _read_u16_str(r, pos)
+                        if fact and fact.startswith("mk_fact_"):
+                            fact_units.setdefault(fact, set()).add(u)
+
+        for fact, units in sorted(fact_units.items()):
+            by_t = {}
+            for u in units:
+                if u in eff_mu:
+                    by_t.setdefault(tier_of(u), []).append(u)
+            for t, ul in sorted(by_t.items()):
+                pre_ok = [u for u in ul if eff_mu[u][22] == 0]
+                post_ok = [u for u in ul if post_mu[u][22] == 0]
+                if pre_ok:
+                    self.assertTrue(post_ok, f"{fact} T{t} lost its last non-leader bodyguard! units={ul}")
+        # Confirm Portugal T1 now has an uncapped non-leader bodyguard
+        por_t1_post = [u for u in fact_units["mk_fact_portugal"] if tier_of(u) == 1 and post_mu[u][22] == 0]
+        self.assertEqual(por_t1_post, ["mk_por_t1_general_bodyguards"])
 
     def test_02a_elephants_land_units_aligned(self):
         raw = self.rbo_pack[f"db\\land_units_tables\\{FRAG_PREF_RBO}land_units"]
