@@ -29,7 +29,6 @@ from build_mk1212_bugfix_patch import (
     MISSED_COMP_UNITS_FIXES,
     ROYAL_BODYGUARD_RESTORE_WL,
     ROYAL_BODYGUARD_CLONE_CAPS,
-    ROYAL_BODYGUARD_EXISTING_WL_CAPS,
     ROYAL_BODYGUARD_ALL_CAPS,
     NON_LEADER_BODYGUARD_RESTORE,
     MISSING_UNIT_SET_LINKS,
@@ -92,15 +91,14 @@ class MK1212BugfixPatchTest(unittest.TestCase):
         raw = self.rbo_pack[f"db\\main_units_tables\\{FRAG_PREF_RBO}main_units"]
         got = {cols[17]: cols for cols, _ in scan_db_table(raw, "main_units")}
 
-        # 1. Exact counts & every royal/ruler bodyguard has world_leader_only=1 and campaign_cap=1
+        # 1. Exact counts & every royal/ruler bodyguard has world_leader_only=1 and campaign_cap=0 (startpos-safe!)
         self.assertEqual(len(ROYAL_BODYGUARD_RESTORE_WL), 26)
         self.assertEqual(len(ROYAL_BODYGUARD_CLONE_CAPS), 29)
-        self.assertEqual(len(ROYAL_BODYGUARD_EXISTING_WL_CAPS), 42)
-        self.assertEqual(len(ROYAL_BODYGUARD_ALL_CAPS), 97)
+        self.assertEqual(len(ROYAL_BODYGUARD_ALL_CAPS), 55)
         for u in ROYAL_BODYGUARD_ALL_CAPS:
             self.assertIn(u, got, f"Missing royal bodyguard override: {u}")
             self.assertEqual(got[u][22], 1, f"Expected world_leader_only=1 on {u}")
-            self.assertEqual(got[u][1], 1, f"Expected campaign_cap=1 on {u}")
+            self.assertEqual(got[u][1], 0, f"Expected campaign_cap=0 (startpos-safe) on {u}")
 
         # 2. Portugal T1 ordinary general bodyguard restored to world_leader_only=0
         self.assertIn("mk_por_t1_general_bodyguards", got)

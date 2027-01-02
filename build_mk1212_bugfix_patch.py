@@ -210,30 +210,11 @@ ROYAL_BODYGUARD_CLONE_CAPS = {
     "mk_rum_t1_sultan_bodyguards", "mk_rum_t2_sultan_bodyguards", "mk_rum_t3_sultan_bodyguards",
 }
 
-# - Group C (42): Existing world_leader_only=1 royal bodyguards that had campaign_cap=0
-#   (uncapped); adds campaign_cap=1 matching Castile/Aragon royal guards.
-ROYAL_BODYGUARD_EXISTING_WL_CAPS = {
-    "mk_abb_t1_caliph_bodyguard", "mk_abb_t2_caliph_bodyguard", "mk_abb_t3_caliph_bodyguard",
-    "mk_alm_t1_batana_al_rum",
-    "mk_alm_t1_nobat_al_djandariya", "mk_alm_t2_nobat_al_djandariya", "mk_alm_t3_nobat_al_djandariya",
-    "mk_ant_t1_prince_of_antioch", "mk_ant_t2_prince_of_antioch", "mk_ant_t3_prince_of_antioch",
-    "mk_ara_t1_king_bodyguard",
-    "mk_ayy_t1_sultans_bodyguard", "mk_ayy_t2_sultan_bodyguards", "mk_ayy_t3_sultan_bodyguards",
-    "mk_eng_t2_king_bodyguard", "mk_eng_t3_king_bodyguard",
-    "mk_gold_t1_khan_bodyguard", "mk_gold_t2_khan_bodyguard", "mk_gold_t3_khan_bodyguard",
-    "mk_gran_t2_malughun_bodyguard", "mk_gran_t3_boabdil_bodyguard", "mk_gran_t3_malughun_bodyguard",
-    "mk_haf_t1_ghuzz_bodyguard", "mk_haf_t1_nasara_al_rabat", "mk_haf_t2_nasara_al_rabat", "mk_haf_t3_nasara_al_rabat",
-    "mk_ilkhan_t1_khan_bodyguard", "mk_ilkhan_t2_khan_bodyguard", "mk_ilkhan_t3_khan_bodyguard",
-    "mk_jer_t1_jerusalem_kingsguard", "mk_jer_t2_king_bodyguard", "mk_jer_t3_king_bodyguard",
-    "mk_nap_t1_king", "mk_nap_t2_king", "mk_nap_t3_king",
-    "mk_nav_t1_kings_bodyguard", "mk_nav_t2_kings_bodyguard", "mk_nav_t3_kings_bodyguard",
-    "mk_por_t1_king_bodyguards", "mk_por_t2_king_bodyguards", "mk_por_t3_king_bodyguards",
-    "mk_sic_t3_naples_king_bodyguard",
-}
-
-ROYAL_BODYGUARD_ALL_CAPS = (
-    ROYAL_BODYGUARD_RESTORE_WL | ROYAL_BODYGUARD_CLONE_CAPS | ROYAL_BODYGUARD_EXISTING_WL_CAPS
-)
+# Only set world_leader_only=1 (leaving campaign_cap=0 to match vanilla MK1212AD's design,
+# because startpos.esf spawns 2-4 starting armies with these units for England/France/Hungary/
+# Ayyubids/Golden Horde/Ilkhanate/Bulgaria/Latin Empire, and world_leader_only=1 already hides
+# them from every non-leader general so only the 1 Faction Leader can ever choose them!).
+ROYAL_BODYGUARD_ALL_CAPS = ROYAL_BODYGUARD_RESTORE_WL | ROYAL_BODYGUARD_CLONE_CAPS
 
 # - Group D (1): Portugal ordinary T1 general bodyguard accidentally flagged world_leader_only=1 by Earl!
 NON_LEADER_BODYGUARD_RESTORE = {
@@ -306,10 +287,8 @@ def build_fix_elephants_and_missed_units(earl_pack, comp_pack):
             out_rows.append(_pack_main_units_row(new_cols))
             found_lad.add(unit)
         elif unit in ROYAL_BODYGUARD_ALL_CAPS:
-            assert cols[1] == 0, f"Unexpected existing campaign_cap={cols[1]} on {unit}"
             new_cols = list(cols)
-            new_cols[1] = 1   # campaign_cap = 1 (exact cap 1, not in Earl's -100 AI cap set)
-            new_cols[22] = 1  # world_leader_only = True (faction leader only)
+            new_cols[22] = 1  # world_leader_only = True (faction leader only; keep campaign_cap untouched for startpos safety!)
             out_rows.append(_pack_main_units_row(new_cols))
             found_royal.add(unit)
         elif unit in NON_LEADER_BODYGUARD_RESTORE:
@@ -914,7 +893,7 @@ def main():
     rbo_entries[f"db\\main_units_tables\\{FRAG_PREF_RBO}main_units"] = ele_bin
     print(
         f"[RBO Fix 1] main_units: {n_ele} elephants + {n_lad} tier-ladder + {n_miss} missed/garrison "
-        f"+ {n_royal} royal bodyguards (world_leader_only=1, cap=1) + {n_non_ldr} Portugal T1 general restore "
+        f"+ {n_royal} royal bodyguards (world_leader_only=1) + {n_non_ldr} Portugal T1 general restore "
         f"(total {n_ele + n_lad + n_miss + n_royal + n_non_ldr})"
     )
 
